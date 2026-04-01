@@ -1,29 +1,93 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+/** Catppuccin Latte palette */
+export const Latte = {
+  rosewater: '#dc8a78',
+  flamingo: '#dd7878',
+  pink: '#ea76cb',
+  mauve: '#8839ef',
+  red: '#d20f39',
+  maroon: '#e64553',
+  peach: '#fe640b',
+  yellow: '#df8e1d',
+  green: '#40a02b',
+  teal: '#179299',
+  sky: '#04a5e5',
+  sapphire: '#209fb5',
+  blue: '#1e66f5',
+  lavender: '#7287fd',
+  text: '#4c4f69',
+  subtext1: '#5c5f77',
+  subtext0: '#6c6f85',
+  overlay2: '#7c7f93',
+  overlay1: '#8c8fa1',
+  overlay0: '#9ca0b0',
+  surface2: '#acb0be',
+  surface1: '#bcc0cc',
+  surface0: '#ccd0da',
+  base: '#eff1f5',
+  mantle: '#e6e9ef',
+  crust: '#dce0e8',
+};
+
+/** Catppuccin Mocha palette (dark) */
+export const Mocha = {
+  rosewater: '#f5e0dc',
+  flamingo: '#f2cdcd',
+  pink: '#f5c2e7',
+  mauve: '#cba6f7',
+  red: '#f38ba8',
+  maroon: '#eba0ac',
+  peach: '#fab387',
+  yellow: '#f9e2af',
+  green: '#a6e3a1',
+  teal: '#94e2d5',
+  sky: '#89dceb',
+  sapphire: '#74c7ec',
+  blue: '#89b4fa',
+  lavender: '#b4befe',
+  text: '#cdd6f4',
+  subtext1: '#bac2de',
+  subtext0: '#a6adc8',
+  overlay2: '#9399b2',
+  overlay1: '#7f849c',
+  overlay0: '#6c7086',
+  surface2: '#585b70',
+  surface1: '#45475a',
+  surface0: '#313244',
+  base: '#1e1e2e',
+  mantle: '#181825',
+  crust: '#11111b',
+};
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    text: Latte.text,
+    background: Latte.base,
+    tint: Latte.mauve,
+    icon: Latte.overlay1,
+    tabIconDefault: Latte.overlay0,
+    tabIconSelected: Latte.mauve,
+    card: '#ffffff',
+    surface: Latte.surface0,
+    border: Latte.surface1,
+    muted: Latte.subtext0,
+    accent: Latte.mauve,
+    danger: Latte.red,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: Mocha.text,
+    background: Mocha.base,
+    tint: Mocha.mauve,
+    icon: Mocha.overlay1,
+    tabIconDefault: Mocha.overlay0,
+    tabIconSelected: Mocha.mauve,
+    card: Mocha.surface0,
+    surface: Mocha.surface1,
+    border: Mocha.surface2,
+    muted: Mocha.subtext0,
+    accent: Mocha.mauve,
+    danger: Mocha.red,
   },
 };
 

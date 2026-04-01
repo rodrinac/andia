@@ -1,29 +1,394 @@
-import { Link } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { Latte } from '@/constants/theme';
+import { generateId, useTripStore } from '@/store/trip-store';
+import { CATEGORY_CONFIG, type PlaceCategory, type PlacePin } from '@/types/trip';
 
-export default function ModalScreen() {
+const CATEGORIES: PlaceCategory[] = [
+  'attraction',
+  'hostel',
+  'food',
+  'transit',
+  'photo-spot',
+  'tip',
+];
+
+const CITIES = ['Rome', 'Naples'];
+
+export default function AddPlaceModal() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { state, dispatch } = useTripStore();
+  const params = useLocalSearchParams<{ placeId?: string }>();
+
+  const editingPlace = params.placeId
+    ? state.places.find((p) => p.id === params.placeId)
+    : undefined;
+
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<PlaceCategory>('attraction');
+  const [date, setDate] = useState(state.trip.startDate);
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [city, setCity] = useState(CITIES[0]);
+  const [notes, setNotes] = useState('');
+  const [reservationInfo, setReservationInfo] = useState('');
+  const [tips, setTips] = useState('');
+
+  useEffect(() => {
+    if (editingPlace) {
+      setTitle(editingPlace.title);
+      setCategory(editingPlace.category);
+      setDate(editingPlace.date);
+      setStartTime(editingPlace.startTime ?? '');
+      setEndTime(editingPlace.endTime ?? '');
+      setCity(editingPlace.city);
+      setNotes(editingPlace.notes ?? '');
+      setReservationInfo(editingPlace.reservationInfo ?? '');
+      setTips(editingPlace.tips ?? '');
+    }
+  }, [editingPlace]);
+
+  function handleSave() {
+    if (!title.trim()) {
+      Alert.alert('Oops', 'Give this stop a name first!');
+      return;
+    }
+
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(date)) {
+      Alert.alert('Oops', 'Date should be in YYYY-MM-DD format');
+      return;
+    }
+
+    const parsedDate = new Date(date);
+    if (isNaN(parsedDate.getTime())) {
+      Alert.alert('Oops', 'Please enter a valid date');
+      return;
+    }
+
+    const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (startTime && !timeRegex.test(startTime)) {
+      Alert.alert('Oops', 'Time should be in HH:MM format');
+      return;
+    }
+    if (endTime && !timeRegex.test(endTime)) {
+      Alert.alert('Oops', 'Time should be in HH:MM format');
+      return;
+    }
+
+    const placesOnDate = state.places.filter((p) => p.date === date);
+
+    if (editingPlace) {
+      const dateChanged = editingPlace.date !== date;
+      const newSequenceOrder = dateChanged
+        ? state.places.filter((p) => p.date === date && p.id !== editingPlace.id).length
+        : editingPlace.sequenceOrder;
+
+      const updated: PlacePin = {
+        ...editingPlace,
+        title: title.trim(),
+        category,
+        date,
+        startTime: startTime || undefined,
+        endTime: endTime || undefined,
+        city,
+        notes: notes || undefined,
+        reservationInfo: reservationInfo || undefined,
+        tips: tips || undefined,
+        sequenceOrder: newSequenceOrder,
+      };
+      dispatch({ type: 'UPDATE_PLACE', place: updated });
+    } else {
+      const place: PlacePin = {
+        id: generateId(),
+        tripId: state.trip.id,
+        title: title.trim(),
+        category,
+        date,
+        startTime: startTime || undefined,
+        endTime: endTime || undefined,
+        city,
+        sequenceOrder: placesOnDate.length,
+        status: 'planned',
+        notes: notes || undefined,
+        reservationInfo: reservationInfo || undefined,
+        tips: tips || undefined,
+      };
+      dispatch({ type: 'ADD_PLACE', place });
+    }
+
+    router.back();
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title">This is a modal</ThemedText>
-      <Link href="/" dismissTo style={styles.link}>
-        <ThemedText type="link">Go to home screen</ThemedText>
-      </Link>
-    </ThemedView>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* Top bar */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <Pressable onPress={() => router.back()} hitSlop={12}>
+          <Text style={styles.cancelText}>Cancel</Text>
+        </Pressable>
+        <Text style={styles.topBarTitle}>
+          {editingPlace ? 'Edit Stop' : 'New Stop'}
+        </Text>
+        <Pressable onPress={handleSave} hitSlop={12}>
+          <Text style={styles.saveText}>Save</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Title */}
+        <Text style={styles.label}>Name</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Colosseum, Pizzeria da Baffetto..."
+          placeholderTextColor={Latte.overlay0}
+          value={title}
+          onChangeText={setTitle}
+          autoFocus
+        />
+
+        {/* Category */}
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.pillRow}>
+          {CATEGORIES.map((cat) => {
+            const config = CATEGORY_CONFIG[cat];
+            const isSelected = cat === category;
+            return (
+              <Pressable
+                key={cat}
+                style={[
+                  styles.pill,
+                  isSelected && { backgroundColor: config.color + '20', borderColor: config.color },
+                ]}
+                onPress={() => setCategory(cat)}
+              >
+                <MaterialIcons
+                  name={config.icon as any}
+                  size={14}
+                  color={isSelected ? config.color : Latte.overlay1}
+                />
+                <Text
+                  style={[
+                    styles.pillLabel,
+                    isSelected && { color: config.color, fontWeight: '600' },
+                  ]}
+                >
+                  {config.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Date */}
+        <Text style={styles.label}>Date</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor={Latte.overlay0}
+          value={date}
+          onChangeText={setDate}
+        />
+
+        {/* Time row */}
+        <View style={styles.timeRow}>
+          <View style={styles.timeCol}>
+            <Text style={styles.label}>Start Time</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="HH:MM"
+              placeholderTextColor={Latte.overlay0}
+              value={startTime}
+              onChangeText={setStartTime}
+            />
+          </View>
+          <View style={styles.timeCol}>
+            <Text style={styles.label}>End Time</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="HH:MM"
+              placeholderTextColor={Latte.overlay0}
+              value={endTime}
+              onChangeText={setEndTime}
+            />
+          </View>
+        </View>
+
+        {/* City */}
+        <Text style={styles.label}>City</Text>
+        <View style={styles.pillRow}>
+          {CITIES.map((c) => (
+            <Pressable
+              key={c}
+              style={[
+                styles.pill,
+                c === city && styles.pillSelected,
+              ]}
+              onPress={() => setCity(c)}
+            >
+              <Text style={[styles.pillLabel, c === city && styles.pillLabelSelected]}>
+                {c}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Notes */}
+        <Text style={styles.label}>Notes</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          placeholder="Any details, reminders, or descriptions..."
+          placeholderTextColor={Latte.overlay0}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          numberOfLines={3}
+        />
+
+        {/* Reservation Info */}
+        <Text style={styles.label}>Ticket / Reservation</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          placeholder="Booking reference, confirmation #, price..."
+          placeholderTextColor={Latte.overlay0}
+          value={reservationInfo}
+          onChangeText={setReservationInfo}
+          multiline
+          numberOfLines={2}
+        />
+
+        {/* Tips */}
+        <Text style={styles.label}>Tips</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          placeholder="Travel tips, what to bring, best time to visit..."
+          placeholderTextColor={Latte.overlay0}
+          value={tips}
+          onChangeText={setTips}
+          multiline
+          numberOfLines={2}
+        />
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
+    backgroundColor: Latte.base,
+  },
+  topBar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Latte.surface0,
+    backgroundColor: Latte.mantle,
+  },
+  topBarTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Latte.text,
+  },
+  cancelText: {
+    fontSize: 15,
+    color: Latte.overlay1,
+  },
+  saveText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Latte.mauve,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
     padding: 20,
   },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
+  label: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Latte.subtext0,
+    marginBottom: 6,
+    marginTop: 16,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  input: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: Latte.text,
+    borderWidth: 1,
+    borderColor: Latte.surface1,
+  },
+  textArea: {
+    minHeight: 60,
+    textAlignVertical: 'top',
+  },
+  pillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Latte.surface1,
+    backgroundColor: '#ffffff',
+  },
+  pillSelected: {
+    backgroundColor: Latte.mauve + '18',
+    borderColor: Latte.mauve,
+  },
+  pillLabel: {
+    fontSize: 13,
+    color: Latte.subtext0,
+  },
+  pillLabelSelected: {
+    color: Latte.mauve,
+    fontWeight: '600',
+  },
+  timeRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  timeCol: {
+    flex: 1,
   },
 });

@@ -1,98 +1,200 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useRouter } from 'expo-router';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { TimelineCard } from '@/components/timeline-card';
+import { TimelineDayHeader } from '@/components/timeline-day-header';
+import { Latte } from '@/constants/theme';
+import { useTripStore } from '@/store/trip-store';
+import type { PlacePin } from '@/types/trip';
 
-export default function HomeScreen() {
+function getDaysBetween(start: string, end: string): string[] {
+  const days: string[] = [];
+  const d = new Date(start + 'T00:00:00');
+  const endDate = new Date(end + 'T00:00:00');
+  while (d <= endDate) {
+    days.push(d.toISOString().split('T')[0]);
+    d.setDate(d.getDate() + 1);
+  }
+  return days;
+}
+
+export default function TimelineScreen() {
+  const { state, loaded } = useTripStore();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { trip, places } = state;
+
+  const sections = useMemo(() => {
+    if (!trip?.startDate || !trip?.endDate) return [];
+    const days = getDaysBetween(trip.startDate, trip.endDate);
+    const grouped: Record<string, PlacePin[]> = {};
+    for (const day of days) {
+      grouped[day] = [];
+    }
+    for (const place of places) {
+      if (grouped[place.date]) {
+        grouped[place.date].push(place);
+      }
+    }
+    // sort within each day
+    for (const dayPlaces of Object.values(grouped)) {
+      dayPlaces.sort((a, b) => {
+        if (a.startTime && b.startTime) return a.startTime.localeCompare(b.startTime);
+        return a.sequenceOrder - b.sequenceOrder;
+      });
+    }
+    return days.map((date, i) => ({
+      date,
+      dayNumber: i + 1,
+      places: grouped[date],
+    }));
+  }, [trip, places]);
+
+  const totalStops = places.length;
+  const dayCount = sections.length;
+
+  if (!loaded) return null;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.flag}>🇮🇹</Text>
+        <View style={styles.headerText}>
+          <Text style={styles.tripTitle}>{trip.title}</Text>
+          <Text style={styles.tripMeta}>
+            {trip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop{totalStops !== 1 ? 's' : ''}
+          </Text>
+        </View>
+      </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* Timeline */}
+      {places.length === 0 ? (
+        <View style={styles.emptyState}>
+          <MaterialIcons name="flight" size={48} color={Latte.surface1} />
+          <Text style={styles.emptyTitle}>Your trip timeline is empty</Text>
+          <Text style={styles.emptySubtitle}>
+            Tap the + button to add your first stop!
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {sections.map((section) => (
+            <View key={section.date}>
+              <TimelineDayHeader
+                date={section.date}
+                dayNumber={section.dayNumber}
+                placeCount={section.places.length}
+              />
+              {section.places.map((place, i) => (
+                <TimelineCard
+                  key={place.id}
+                  place={place}
+                  isFirst={i === 0}
+                  isLast={i === section.places.length - 1}
+                  onPress={() => router.push(`/place/${place.id}`)}
+                />
+              ))}
+            </View>
+          ))}
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      )}
+
+      {/* FAB */}
+      <Pressable
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: insets.bottom + 16 },
+          pressed && styles.fabPressed,
+        ]}
+        onPress={() => router.push('/modal')}
+      >
+        <MaterialIcons name="add" size={28} color="#ffffff" />
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  screen: {
+    flex: 1,
+    backgroundColor: Latte.base,
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    gap: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Latte.surface0,
+    backgroundColor: Latte.mantle,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  flag: {
+    fontSize: 32,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  headerText: {
+    flex: 1,
+  },
+  tripTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: Latte.text,
+  },
+  tripMeta: {
+    fontSize: 13,
+    color: Latte.subtext0,
+    marginTop: 2,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingTop: 4,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 32,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: Latte.text,
+    marginTop: 8,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: Latte.overlay0,
+    textAlign: 'center',
+  },
+  fab: {
     position: 'absolute',
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Latte.mauve,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Latte.mauve,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  fabPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.95 }],
   },
 });
