@@ -17,9 +17,12 @@ appId: host.exp.exponent
 - extendedWaitUntil:
     visible: 'Name'
     timeout: 30000
+- tapOn:
+    id: 'place-name-input'
 - inputText: 'Colosseum'
 - tapOn: 'attraction'
-- tapOn: 'Start Time'
+- tapOn:
+    id: 'start-time-input'
 - inputText: '0930'
 - tapOn: 'Save'
 
@@ -29,9 +32,12 @@ appId: host.exp.exponent
 - extendedWaitUntil:
     visible: 'Name'
     timeout: 30000
+- tapOn:
+    id: 'place-name-input'
 - inputText: 'Pantheon'
 - tapOn: 'attraction'
-- tapOn: 'Start Time'
+- tapOn:
+    id: 'start-time-input'
 - inputText: '1430'
 - tapOn: 'Save'
 

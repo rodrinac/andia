@@ -129,8 +129,8 @@ export default function AddPlaceModal() {
       const dateChanged = editingPlace.date !== date;
       const newSequenceOrder = dateChanged
         ? state.places.filter(
-            (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
-          ).length
+          (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
+        ).length
         : editingPlace.sequenceOrder;
 
       const updated: PlacePin = {
@@ -194,6 +194,7 @@ export default function AddPlaceModal() {
         {/* Title */}
         <Text style={styles.label}>Name</Text>
         <TextInput
+          testID="place-name-input"
           style={styles.input}
           placeholder="e.g. Colosseum, Pizzeria da Baffetto..."
           placeholderTextColor={Latte.overlay0}
@@ -251,6 +252,7 @@ export default function AddPlaceModal() {
           <View style={styles.timeCol}>
             <Text style={styles.label}>Start Time</Text>
             <TextInput
+              testID="start-time-input"
               style={styles.input}
               placeholder="HH:MM"
               keyboardType="numeric"
@@ -262,6 +264,7 @@ export default function AddPlaceModal() {
           <View style={styles.timeCol}>
             <Text style={styles.label}>End Time</Text>
             <TextInput
+              testID="end-time-input"
               style={styles.input}
               placeholder="HH:MM"
               keyboardType="numeric"
