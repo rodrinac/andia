@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 
 /** Catppuccin Latte palette */
 export const Latte = {
+  white: '#ffffff',
   rosewater: '#dc8a78',
   flamingo: '#dd7878',
   pink: '#ea76cb',
@@ -68,7 +69,7 @@ export const Colors = {
     icon: Latte.overlay1,
     tabIconDefault: Latte.overlay0,
     tabIconSelected: Latte.mauve,
-    card: '#ffffff',
+    card: Latte.white,
     surface: Latte.surface0,
     border: Latte.surface1,
     muted: Latte.subtext0,
