@@ -20,7 +20,7 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Colosseum'
-- tapOn: 'attraction'
+- tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '0930'
@@ -36,7 +36,7 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Pantheon'
-- tapOn: 'attraction'
+- tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '1430'

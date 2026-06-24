@@ -39,6 +39,8 @@ function formatTime(input: string): string {
 }
 
 function formatDate(input: string): string {
+  // If the value is already a valid YYYY-MM-DD, leave it untouched.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
   const cleaned = input.replace(/\D/g, '');
   if (cleaned.length === 0) return '';
   if (cleaned.length <= 4) return cleaned;
@@ -239,6 +241,7 @@ export default function AddPlaceModal() {
         {/* Date */}
         <Text style={styles.label}>Date</Text>
         <TextInput
+          testID="date-input"
           style={styles.input}
           placeholder="YYYY-MM-DD"
           keyboardType="number-pad"
