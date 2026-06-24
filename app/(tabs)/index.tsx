@@ -491,6 +491,7 @@ export default function TimelineScreen() {
 
       {/* FAB */}
       <Pressable
+        testID="add-stop-fab"
         style={({ pressed }) => [
           styles.fab,
           { bottom: insets.bottom + 16 },
