@@ -38,19 +38,11 @@ jobs:
             npm ci
             npx expo start --android --non-interactive --port 8081 > expo.log 2>&1 &
 
-            # Wait until Metro is ready.
-            for i in {1..60}; do
-              if grep -q "Waiting on" expo.log || grep -q "Metro waiting on" expo.log; then
-                break
-              fi
-              sleep 5
-            done
+            timeout 300 sh -c 'until grep -q "Waiting on" expo.log || grep -q "Metro waiting on" expo.log; do sleep 5; done'
 
             curl -Ls "https://get.maestro.mobile.dev" | bash
             export PATH="$PATH:$HOME/.maestro/bin"
-            maestro --version
 
-            # Run flow against Expo Go after app is opened by expo start --android.
             maestro test .maestro/flows/onboarding.yaml
 
       - name: Upload Android E2E logs
