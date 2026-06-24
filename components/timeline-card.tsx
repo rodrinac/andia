@@ -1,5 +1,6 @@
 import { CategoryBadge } from '@/components/category-badge';
-import { Latte } from '@/constants/theme';
+import { Colors, Latte, Mocha } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { CATEGORY_CONFIG, type PlacePin } from '@/types/trip';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,21 +12,31 @@ interface TimelineCardProps {
     onPress: () => void;
 }
 
+const DEFAULT_CATEGORY_COLOR = Latte.overlay1;
+
 export function TimelineCard({ place, isFirst, isLast, onPress }: TimelineCardProps) {
-    const categoryColor = CATEGORY_CONFIG[place.category].color;
+    const colorScheme = useColorScheme() ?? 'light';
+    const themeColors = Colors[colorScheme];
+    const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? DEFAULT_CATEGORY_COLOR;
+    const cardBackgroundColor = themeColors.card;
+    const cardShadowColor = colorScheme === 'dark' ? Mocha.crust : Latte.overlay2;
 
     return (
         <View style={styles.row}>
             {/* Timeline rail */}
             <View style={styles.rail}>
                 {!isFirst && <View style={styles.lineTop} />}
-                <View style={[styles.dot, { backgroundColor: categoryColor }]} />
+                <View style={[styles.dot, { backgroundColor: categoryColor, borderColor: cardBackgroundColor }]} />
                 {!isLast && <View style={styles.lineBottom} />}
             </View>
 
             {/* Card */}
             <Pressable
-                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+                style={({ pressed }) => [
+                    styles.card,
+                    { backgroundColor: cardBackgroundColor, shadowColor: cardShadowColor },
+                    pressed && styles.cardPressed,
+                ]}
                 onPress={onPress}
             >
                 <View style={[styles.categoryBar, { backgroundColor: categoryColor }]} />
@@ -48,20 +59,22 @@ export function TimelineCard({ place, isFirst, isLast, onPress }: TimelineCardPr
                         </Text>
                     ) : null}
 
-                    <View style={styles.meta}>
-                        {place.reservationInfo ? (
-                            <View style={styles.metaItem}>
-                                <MaterialIcons name="confirmation-number" size={12} color={Latte.teal} />
-                                <Text style={styles.metaText}>Ticket / Reservation</Text>
-                            </View>
-                        ) : null}
-                        {place.city ? (
-                            <View style={styles.metaItem}>
-                                <MaterialIcons name="place" size={12} color={Latte.overlay1} />
-                                <Text style={styles.metaText}>{place.city}</Text>
-                            </View>
-                        ) : null}
-                    </View>
+                    {place.reservationInfo || place.city ? (
+                        <View style={styles.meta}>
+                            {place.reservationInfo ? (
+                                <View style={styles.metaItem}>
+                                    <MaterialIcons name="confirmation-number" size={12} color={Latte.teal} />
+                                    <Text style={styles.metaText}>Ticket / Reservation</Text>
+                                </View>
+                            ) : null}
+                            {place.city ? (
+                                <View style={styles.metaItem}>
+                                    <MaterialIcons name="place" size={12} color={Latte.overlay1} />
+                                    <Text style={styles.metaText}>{place.city}</Text>
+                                </View>
+                            ) : null}
+                        </View>
+                    ) : null}
                 </View>
             </Pressable>
         </View>
@@ -94,16 +107,13 @@ const styles = StyleSheet.create({
         height: 12,
         borderRadius: 6,
         borderWidth: 2,
-        borderColor: '#ffffff',
     },
     card: {
         flex: 1,
         flexDirection: 'row',
-        backgroundColor: '#ffffff',
         borderRadius: 14,
         marginBottom: 10,
         overflow: 'hidden',
-        shadowColor: '#000',
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.06,
         shadowRadius: 4,

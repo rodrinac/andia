@@ -1,7 +1,7 @@
 import { Latte } from '@/constants/theme';
 import { StyleSheet, Text, View } from 'react-native';
 
-interface TimelineDayHeaderProps {
+export interface TimelineDayHeaderProps {
   date: string; // YYYY-MM-DD
   dayNumber: number;
   placeCount: number;
