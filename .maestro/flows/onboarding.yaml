@@ -1,6 +1,30 @@
 appId: host.exp.exponent
 ---
-# Assumes Expo app is opened in Expo Go via exp:// URL.
-- assertVisible: "Where do You Wanna Go?"
+# Full onboarding flow with trip creation
+- assertVisible:
+    text: "Where do You Wanna Go?"
+    timeout: 5
+
+# Create first trip
+- tap:
+    point:
+      x: 50%
+      y: 50%
+
 - inputText: "Rome"
-- assertVisible: "Create Trip"
+
+- tap:
+    text: "Create Trip"
+
+- waitForAnimationToEnd: {}
+
+# Verify timeline screen loaded
+- assertVisible:
+    text: "Your trip timeline"
+    timeout: 10
+
+# Verify add place prompt is visible
+- assertVisible:
+    text: "Tap the +"
+
+- clearKeyboard: {}

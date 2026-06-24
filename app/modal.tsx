@@ -29,6 +29,23 @@ const CATEGORIES: PlaceCategory[] = [
 
 const CITIES = ['Rome', 'Naples'];
 
+function formatTime(input: string): string {
+  const cleaned = input.replace(/\D/g, '');
+  if (cleaned.length === 0) return '';
+  if (cleaned.length <= 2) return cleaned;
+  const hours = cleaned.slice(0, 2);
+  const minutes = cleaned.slice(2, 4);
+  return `${hours}:${minutes}`;
+}
+
+function formatDate(input: string): string {
+  const cleaned = input.replace(/\D/g, '');
+  if (cleaned.length === 0) return '';
+  if (cleaned.length <= 4) return cleaned;
+  if (cleaned.length <= 6) return `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`;
+  return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 6)}-${cleaned.slice(6, 8)}`;
+}
+
 export default function AddPlaceModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -230,7 +247,7 @@ export default function AddPlaceModal() {
           keyboardType='number-pad'
           placeholderTextColor={Latte.overlay0}
           value={date}
-          onChangeText={setDate}
+          onChangeText={(text) => setDate(formatDate(text))}
         />
 
         {/* Time row */}
@@ -243,7 +260,7 @@ export default function AddPlaceModal() {
               keyboardType='numeric'
               placeholderTextColor={Latte.overlay0}
               value={startTime}
-              onChangeText={setStartTime}
+              onChangeText={(text) => setStartTime(formatTime(text))}
             />
           </View>
           <View style={styles.timeCol}>
@@ -254,7 +271,7 @@ export default function AddPlaceModal() {
               keyboardType='numeric'
               placeholderTextColor={Latte.overlay0}
               value={endTime}
-              onChangeText={setEndTime}
+              onChangeText={(text) => setEndTime(formatTime(text))}
             />
           </View>
         </View>
