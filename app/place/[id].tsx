@@ -63,9 +63,7 @@ export default function PlaceDetailScreen() {
         </Pressable>
         <View style={styles.topBarActions}>
           <Pressable
-            onPress={() =>
-              router.push({ pathname: '/modal', params: { placeId: place.id } })
-            }
+            onPress={() => router.push({ pathname: '/modal', params: { placeId: place.id } })}
             hitSlop={12}
           >
             <MaterialIcons name="edit" size={20} color={Latte.text} />
@@ -76,19 +74,10 @@ export default function PlaceDetailScreen() {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Category + Hero */}
-        <View
-          style={[styles.heroBanner, { backgroundColor: categoryConfig.color + '12' }]}
-        >
-          <MaterialIcons
-            name={categoryConfig.icon as any}
-            size={40}
-            color={categoryConfig.color}
-          />
+        <View style={[styles.heroBanner, { backgroundColor: categoryConfig.color + '12' }]}>
+          <MaterialIcons name={categoryConfig.icon as any} size={40} color={categoryConfig.color} />
         </View>
 
         <View style={styles.body}>

@@ -2,7 +2,19 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
@@ -27,7 +39,14 @@ function AndiaWordmark() {
   return (
     <Svg width="300" height="110" viewBox="0 0 300 110" fill="none">
       <Defs>
-        <LinearGradient id="andiaGradient" x1="20" y1="20" x2="280" y2="95" gradientUnits="userSpaceOnUse">
+        <LinearGradient
+          id="andiaGradient"
+          x1="20"
+          y1="20"
+          x2="280"
+          y2="95"
+          gradientUnits="userSpaceOnUse"
+        >
           <Stop offset="0" stopColor={Latte.blue} />
           <Stop offset="0.5" stopColor={Latte.mauve} />
           <Stop offset="1" stopColor={Latte.peach} />
@@ -240,7 +259,12 @@ export default function TimelineScreen() {
             isKeyboardVisible && styles.onboardingFrameKeyboard,
           ]}
         >
-          <View style={[styles.onboardingTopArea, isKeyboardVisible && styles.onboardingTopAreaKeyboard]}>
+          <View
+            style={[
+              styles.onboardingTopArea,
+              isKeyboardVisible && styles.onboardingTopAreaKeyboard,
+            ]}
+          >
             <Animated.View
               style={[
                 styles.logoWrap,
@@ -269,8 +293,15 @@ export default function TimelineScreen() {
             </Animated.View>
           </View>
 
-          <View style={[styles.onboardingBottomArea, isKeyboardVisible && styles.onboardingBottomAreaKeyboard]}>
-            <View style={[styles.onboardingWrap, isKeyboardVisible && styles.onboardingWrapKeyboard]}>
+          <View
+            style={[
+              styles.onboardingBottomArea,
+              isKeyboardVisible && styles.onboardingBottomAreaKeyboard,
+            ]}
+          >
+            <View
+              style={[styles.onboardingWrap, isKeyboardVisible && styles.onboardingWrapKeyboard]}
+            >
               <Text style={styles.onboardingTitle}>Where do You Wanna Go?</Text>
               <Text style={styles.onboardingSubtitle}>
                 Start your first trip. You can add more trips later.
@@ -332,7 +363,10 @@ export default function TimelineScreen() {
               </Animated.View>
 
               <Pressable
-                style={({ pressed }) => [styles.onboardingButton, pressed && styles.onboardingButtonPressed]}
+                style={({ pressed }) => [
+                  styles.onboardingButton,
+                  pressed && styles.onboardingButtonPressed,
+                ]}
                 onPress={handleCreateFirstTrip}
               >
                 <Text style={styles.onboardingButtonText}>Create Trip</Text>
@@ -362,12 +396,16 @@ export default function TimelineScreen() {
         <View style={styles.headerText}>
           <Text style={styles.tripTitle}>{activeTrip.title}</Text>
           <Text style={styles.tripMeta}>
-            {activeTrip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop{totalStops !== 1 ? 's' : ''}
+            {activeTrip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop
+            {totalStops !== 1 ? 's' : ''}
           </Text>
         </View>
         <View style={styles.headerActions}>
           <Pressable
-            style={({ pressed }) => [styles.switcherButton, pressed && styles.switcherButtonPressed]}
+            style={({ pressed }) => [
+              styles.switcherButton,
+              pressed && styles.switcherButtonPressed,
+            ]}
             onPress={() => setShowTripSwitcher((current) => !current)}
           >
             <MaterialIcons name="swap-horiz" size={20} color={Latte.text} />
@@ -378,7 +416,10 @@ export default function TimelineScreen() {
       {showTripSwitcher ? (
         <View style={styles.switcherPanel}>
           <Text style={styles.switcherTitle}>Switch Trip</Text>
-          <ScrollView style={styles.switcherList} contentContainerStyle={styles.switcherListContent}>
+          <ScrollView
+            style={styles.switcherList}
+            contentContainerStyle={styles.switcherListContent}
+          >
             {trips.map((trip) => {
               const selected = trip.id === activeTripId;
               return (
@@ -401,7 +442,10 @@ export default function TimelineScreen() {
           </ScrollView>
 
           <Pressable
-            style={({ pressed }) => [styles.clearTripsButton, pressed && styles.clearTripsButtonPressed]}
+            style={({ pressed }) => [
+              styles.clearTripsButton,
+              pressed && styles.clearTripsButtonPressed,
+            ]}
             onPress={handleClearTrips}
           >
             <MaterialIcons name="delete-forever" size={18} color={Latte.red} />
@@ -415,9 +459,7 @@ export default function TimelineScreen() {
         <View style={styles.emptyState}>
           <MaterialIcons name="flight" size={48} color={Latte.surface1} />
           <Text style={styles.emptyTitle}>Your trip timeline is empty</Text>
-          <Text style={styles.emptySubtitle}>
-            Tap the + button to add your first stop!
-          </Text>
+          <Text style={styles.emptySubtitle}>Tap the + button to add your first stop!</Text>
         </View>
       ) : (
         <ScrollView

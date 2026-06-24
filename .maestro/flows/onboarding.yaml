@@ -2,57 +2,57 @@ appId: host.exp.exponent
 ---
 # Onboarding and event creation flow
 
-- assertVisible: "Where do You Wanna Go?"
+- assertVisible: 'Where do You Wanna Go?'
 
 # Tap input field and create trip
-- tapOn: "Rome"
+- tapOn: 'Rome'
 
-- inputText: "Rome"
+- inputText: 'Rome'
 
-- tapOn: "Create Trip"
+- tapOn: 'Create Trip'
 
 - waitForAnimationToEnd: {}
 
 # Verify timeline loaded
-- assertVisible: "Your trip timeline"
+- assertVisible: 'Your trip timeline'
 
 # Add first event - Colosseum
-- tapOn: "Tap the +"
+- tapOn: 'Tap the +'
 
 - waitForAnimationToEnd: {}
 
-- assertVisible: "Name"
+- assertVisible: 'Name'
 
-- inputText: "Colosseum"
+- inputText: 'Colosseum'
 
-- tapOn: "attraction"
+- tapOn: 'attraction'
 
-- inputText: "0930"
+- inputText: '0930'
 
 # Save first event
-- tapOn: "Save"
+- tapOn: 'Save'
 
 - waitForAnimationToEnd: {}
 
 # Add second event - Pantheon
-- tapOn: "Tap the +"
+- tapOn: 'Tap the +'
 
 - waitForAnimationToEnd: {}
 
-- assertVisible: "Name"
+- assertVisible: 'Name'
 
-- inputText: "Pantheon"
+- inputText: 'Pantheon'
 
-- tapOn: "attraction"
+- tapOn: 'attraction'
 
-- inputText: "1430"
+- inputText: '1430'
 
 # Save second event
-- tapOn: "Save"
+- tapOn: 'Save'
 
 - waitForAnimationToEnd: {}
 
 # Verify both events appear in timeline
-- assertVisible: "Colosseum"
+- assertVisible: 'Colosseum'
 
-- assertVisible: "Pantheon"
+- assertVisible: 'Pantheon'

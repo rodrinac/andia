@@ -231,12 +231,12 @@ The codebase should favor:
 ## Open Product Questions
 
 - Will the first version support only one trip or multiple trips?
-    Dev nove: each trip should be it' own diary/album/page.
+  Dev nove: each trip should be it' own diary/album/page.
 - Should Notion import be part of MVP or deferred?
-    Dev note: leave Notion out of the MVP, it is just a reference for now.
+  Dev note: leave Notion out of the MVP, it is just a reference for now.
 - Should the app work fully offline during travel?
-    Dev note: yes. online sync can stay be optional for now.
+  Dev note: yes. online sync can stay be optional for now.
 - Do exports need to be direct integrations or just well-structured output packages first?
-    Dev note: just well-structured output packages first for now.
+  Dev note: just well-structured output packages first for now.
 - Should media capture happen only inside place pages, or also from a global camera/import flow?
-    Dev note: media capture should be only inside the app for now.
+  Dev note: media capture should be only inside the app for now.

@@ -20,9 +20,7 @@ export function TimelineDayHeader({ date, dayNumber, placeCount }: TimelineDayHe
         <Text style={styles.dateLabel}>
           {weekday}, {monthDay}
         </Text>
-        {placeCount === 0 && (
-          <Text style={styles.emptyHint}>No stops planned yet</Text>
-        )}
+        {placeCount === 0 && <Text style={styles.emptyHint}>No stops planned yet</Text>}
       </View>
       <View style={styles.line} />
     </View>

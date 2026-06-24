@@ -44,9 +44,7 @@ function tripReducer(state: TripState, action: Action): TripState {
     case 'UPDATE_TRIP':
       return {
         ...state,
-        trips: state.trips.map((trip) =>
-          trip.id === action.trip.id ? action.trip : trip,
-        ),
+        trips: state.trips.map((trip) => (trip.id === action.trip.id ? action.trip : trip)),
       };
     case 'CLEAR_ALL_DATA':
       return initialState;
@@ -55,9 +53,7 @@ function tripReducer(state: TripState, action: Action): TripState {
     case 'UPDATE_PLACE':
       return {
         ...state,
-        places: state.places.map((p) =>
-          p.id === action.place.id ? action.place : p,
-        ),
+        places: state.places.map((p) => (p.id === action.place.id ? action.place : p)),
       };
     case 'DELETE_PLACE':
       return {
@@ -108,9 +104,9 @@ function normalizeLoadedState(raw: unknown): TripState | null {
     const trips = parsed.trips;
     const activeTripId =
       typeof parsed.activeTripId === 'string' &&
-        trips.some((trip) => trip.id === parsed.activeTripId)
+      trips.some((trip) => trip.id === parsed.activeTripId)
         ? parsed.activeTripId
-        : trips[0]?.id ?? null;
+        : (trips[0]?.id ?? null);
 
     return {
       trips,
@@ -130,7 +126,7 @@ interface TripContextValue {
 
 const TripContext = createContext<TripContextValue>({
   state: initialState,
-  dispatch: () => { },
+  dispatch: () => {},
   loaded: false,
 });
 
@@ -173,9 +169,7 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
   }, [state, loaded]);
 
   return (
-    <TripContext.Provider value={{ state, dispatch, loaded }}>
-      {children}
-    </TripContext.Provider>
+    <TripContext.Provider value={{ state, dispatch, loaded }}>{children}</TripContext.Provider>
   );
 }
 

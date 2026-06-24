@@ -123,16 +123,14 @@ export default function AddPlaceModal() {
     }
 
     const tripIdForSave = editingPlace?.tripId ?? activeTrip!.id;
-    const placesOnDate = state.places.filter(
-      (p) => p.tripId === tripIdForSave && p.date === date,
-    );
+    const placesOnDate = state.places.filter((p) => p.tripId === tripIdForSave && p.date === date);
 
     if (editingPlace) {
       const dateChanged = editingPlace.date !== date;
       const newSequenceOrder = dateChanged
         ? state.places.filter(
-          (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
-        ).length
+            (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
+          ).length
         : editingPlace.sequenceOrder;
 
       const updated: PlacePin = {
@@ -181,9 +179,7 @@ export default function AddPlaceModal() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
-        <Text style={styles.topBarTitle}>
-          {editingPlace ? 'Edit Stop' : 'New Stop'}
-        </Text>
+        <Text style={styles.topBarTitle}>{editingPlace ? 'Edit Stop' : 'New Stop'}</Text>
         <Pressable onPress={handleSave} hitSlop={12}>
           <Text style={styles.saveText}>Save</Text>
         </Pressable>
@@ -244,7 +240,7 @@ export default function AddPlaceModal() {
         <TextInput
           style={styles.input}
           placeholder="YYYY-MM-DD"
-          keyboardType='number-pad'
+          keyboardType="number-pad"
           placeholderTextColor={Latte.overlay0}
           value={date}
           onChangeText={(text) => setDate(formatDate(text))}
@@ -257,7 +253,7 @@ export default function AddPlaceModal() {
             <TextInput
               style={styles.input}
               placeholder="HH:MM"
-              keyboardType='numeric'
+              keyboardType="numeric"
               placeholderTextColor={Latte.overlay0}
               value={startTime}
               onChangeText={(text) => setStartTime(formatTime(text))}
@@ -268,7 +264,7 @@ export default function AddPlaceModal() {
             <TextInput
               style={styles.input}
               placeholder="HH:MM"
-              keyboardType='numeric'
+              keyboardType="numeric"
               placeholderTextColor={Latte.overlay0}
               value={endTime}
               onChangeText={(text) => setEndTime(formatTime(text))}
@@ -282,15 +278,10 @@ export default function AddPlaceModal() {
           {CITIES.map((c) => (
             <Pressable
               key={c}
-              style={[
-                styles.pill,
-                c === city && styles.pillSelected,
-              ]}
+              style={[styles.pill, c === city && styles.pillSelected]}
               onPress={() => setCity(c)}
             >
-              <Text style={[styles.pillLabel, c === city && styles.pillLabelSelected]}>
-                {c}
-              </Text>
+              <Text style={[styles.pillLabel, c === city && styles.pillLabelSelected]}>{c}</Text>
             </Pressable>
           ))}
         </View>

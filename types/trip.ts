@@ -1,10 +1,4 @@
-export type PlaceCategory =
-  | 'attraction'
-  | 'hostel'
-  | 'food'
-  | 'transit'
-  | 'photo-spot'
-  | 'tip';
+export type PlaceCategory = 'attraction' | 'hostel' | 'food' | 'transit' | 'photo-spot' | 'tip';
 
 export type PlaceStatus = 'planned' | 'visited' | 'skipped';
 

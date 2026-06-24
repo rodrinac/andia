@@ -12,12 +12,10 @@ export function CategoryBadge({ category, size = 'sm' }: CategoryBadgeProps) {
   const isSmall = size === 'sm';
 
   return (
-    <View style={[styles.badge, { backgroundColor: config.color + '18' }, isSmall && styles.badgeSm]}>
-      <MaterialIcons
-        name={config.icon as any}
-        size={isSmall ? 12 : 14}
-        color={config.color}
-      />
+    <View
+      style={[styles.badge, { backgroundColor: config.color + '18' }, isSmall && styles.badgeSm]}
+    >
+      <MaterialIcons name={config.icon as any} size={isSmall ? 12 : 14} color={config.color} />
       <Text style={[styles.label, { color: config.color }, isSmall && styles.labelSm]}>
         {config.label}
       </Text>

@@ -18,12 +18,15 @@ export default function TabLayout() {
         tabBarStyle: {
           borderTopColor: Colors[colorScheme ?? 'light'].border,
         },
-      }}>
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Timeline',
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="calendar.badge.clock" color={color} />,
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={26} name="calendar.badge.clock" color={color} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -37,7 +40,9 @@ export default function TabLayout() {
         name="album"
         options={{
           title: 'Album',
-          tabBarIcon: ({ color }) => <IconSymbol size={26} name="photo.on.rectangle" color={color} />,
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={26} name="photo.on.rectangle" color={color} />
+          ),
         }}
       />
       {/* Hide the old explore route */}
