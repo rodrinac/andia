@@ -180,7 +180,7 @@ export default function AddPlaceModal() {
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
         <Text style={styles.topBarTitle}>{editingPlace ? 'Edit Stop' : 'New Stop'}</Text>
-        <Pressable onPress={handleSave} hitSlop={12}>
+        <Pressable testID="save-button" onPress={handleSave} hitSlop={12}>
           <Text style={styles.saveText}>Save</Text>
         </Pressable>
       </View>

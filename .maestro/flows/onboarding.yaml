@@ -24,7 +24,8 @@ appId: host.exp.exponent
 - tapOn:
     id: 'start-time-input'
 - inputText: '0930'
-- tapOn: 'Save'
+- tapOn:
+    id: 'save-button'
 
 # Add second event - Pantheon
 - tapOn:
@@ -39,7 +40,8 @@ appId: host.exp.exponent
 - tapOn:
     id: 'start-time-input'
 - inputText: '1430'
-- tapOn: 'Save'
+- tapOn:
+    id: 'save-button'
 
 # Verify both events appear in timeline
 - extendedWaitUntil:
