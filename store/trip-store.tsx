@@ -4,35 +4,52 @@ import React, { createContext, useContext, useEffect, useReducer, useState } fro
 
 const STORAGE_KEY = 'andia_trip_data';
 
-const defaultTrip: Trip = {
-  id: 'italy-2026',
-  title: 'Italy April 2026',
-  startDate: '2026-04-04',
-  endDate: '2026-04-15',
-  destinations: ['Rome', 'Naples'],
-};
-
 interface TripState {
-  trip: Trip;
+  trips: Trip[];
+  activeTripId: string | null;
   places: PlacePin[];
 }
 
 type Action =
-  | { type: 'SET_TRIP'; trip: Trip }
+  | { type: 'CREATE_TRIP'; trip: Trip }
+  | { type: 'SET_ACTIVE_TRIP'; tripId: string }
+  | { type: 'UPDATE_TRIP'; trip: Trip }
+  | { type: 'CLEAR_ALL_DATA' }
   | { type: 'ADD_PLACE'; place: PlacePin }
   | { type: 'UPDATE_PLACE'; place: PlacePin }
   | { type: 'DELETE_PLACE'; id: string }
   | { type: 'LOAD_DATA'; state: TripState };
 
 const initialState: TripState = {
-  trip: defaultTrip,
+  trips: [],
+  activeTripId: null,
   places: [],
 };
 
 function tripReducer(state: TripState, action: Action): TripState {
   switch (action.type) {
-    case 'SET_TRIP':
-      return { ...state, trip: action.trip };
+    case 'CREATE_TRIP':
+      return {
+        ...state,
+        trips: [...state.trips, action.trip],
+        activeTripId: action.trip.id,
+      };
+    case 'SET_ACTIVE_TRIP':
+      return {
+        ...state,
+        activeTripId: state.trips.some((trip) => trip.id === action.tripId)
+          ? action.tripId
+          : state.activeTripId,
+      };
+    case 'UPDATE_TRIP':
+      return {
+        ...state,
+        trips: state.trips.map((trip) =>
+          trip.id === action.trip.id ? action.trip : trip,
+        ),
+      };
+    case 'CLEAR_ALL_DATA':
+      return initialState;
     case 'ADD_PLACE':
       return { ...state, places: [...state.places, action.place] };
     case 'UPDATE_PLACE':
@@ -52,6 +69,57 @@ function tripReducer(state: TripState, action: Action): TripState {
     default:
       return state;
   }
+}
+
+function isTrip(value: unknown): value is Trip {
+  if (!value || typeof value !== 'object') return false;
+  const trip = value as Trip;
+  return (
+    typeof trip.id === 'string' &&
+    typeof trip.title === 'string' &&
+    typeof trip.startDate === 'string' &&
+    typeof trip.endDate === 'string' &&
+    Array.isArray(trip.destinations)
+  );
+}
+
+function normalizeLoadedState(raw: unknown): TripState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as {
+    trip?: unknown;
+    trips?: unknown;
+    activeTripId?: unknown;
+    places?: unknown;
+  };
+
+  if (!Array.isArray(parsed.places)) return null;
+
+  // Legacy shape migration: { trip, places }
+  if (isTrip(parsed.trip)) {
+    return {
+      trips: [parsed.trip],
+      activeTripId: parsed.trip.id,
+      places: parsed.places as PlacePin[],
+    };
+  }
+
+  // Current shape: { trips, activeTripId, places }
+  if (Array.isArray(parsed.trips) && parsed.trips.every(isTrip)) {
+    const trips = parsed.trips;
+    const activeTripId =
+      typeof parsed.activeTripId === 'string' &&
+        trips.some((trip) => trip.id === parsed.activeTripId)
+        ? parsed.activeTripId
+        : trips[0]?.id ?? null;
+
+    return {
+      trips,
+      activeTripId,
+      places: parsed.places as PlacePin[],
+    };
+  }
+
+  return null;
 }
 
 interface TripContextValue {
@@ -77,8 +145,9 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
       if (data) {
         try {
           const parsed = JSON.parse(data);
-          if (parsed && typeof parsed === 'object' && parsed.trip && Array.isArray(parsed.places)) {
-            dispatch({ type: 'LOAD_DATA', state: parsed as TripState });
+          const normalized = normalizeLoadedState(parsed);
+          if (normalized) {
+            dispatch({ type: 'LOAD_DATA', state: normalized });
           }
         } catch {
           // ignore corrupted data

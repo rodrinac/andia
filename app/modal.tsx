@@ -34,20 +34,29 @@ export default function AddPlaceModal() {
   const insets = useSafeAreaInsets();
   const { state, dispatch } = useTripStore();
   const params = useLocalSearchParams<{ placeId?: string }>();
+  const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
 
   const editingPlace = params.placeId
     ? state.places.find((p) => p.id === params.placeId)
     : undefined;
 
+  const defaultDate = activeTrip?.startDate ?? new Date().toISOString().split('T')[0];
+
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<PlaceCategory>('attraction');
-  const [date, setDate] = useState(state.trip.startDate);
+  const [date, setDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [city, setCity] = useState(CITIES[0]);
   const [notes, setNotes] = useState('');
   const [reservationInfo, setReservationInfo] = useState('');
   const [tips, setTips] = useState('');
+
+  useEffect(() => {
+    if (!editingPlace && activeTrip) {
+      setDate(activeTrip.startDate);
+    }
+  }, [editingPlace, activeTrip]);
 
   useEffect(() => {
     if (editingPlace) {
@@ -64,6 +73,11 @@ export default function AddPlaceModal() {
   }, [editingPlace]);
 
   function handleSave() {
+    if (!editingPlace && !activeTrip) {
+      Alert.alert('Oops', 'Create a trip first before adding stops.');
+      return;
+    }
+
     if (!title.trim()) {
       Alert.alert('Oops', 'Give this stop a name first!');
       return;
@@ -91,12 +105,17 @@ export default function AddPlaceModal() {
       return;
     }
 
-    const placesOnDate = state.places.filter((p) => p.date === date);
+    const tripIdForSave = editingPlace?.tripId ?? activeTrip!.id;
+    const placesOnDate = state.places.filter(
+      (p) => p.tripId === tripIdForSave && p.date === date,
+    );
 
     if (editingPlace) {
       const dateChanged = editingPlace.date !== date;
       const newSequenceOrder = dateChanged
-        ? state.places.filter((p) => p.date === date && p.id !== editingPlace.id).length
+        ? state.places.filter(
+          (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
+        ).length
         : editingPlace.sequenceOrder;
 
       const updated: PlacePin = {
@@ -116,7 +135,7 @@ export default function AddPlaceModal() {
     } else {
       const place: PlacePin = {
         id: generateId(),
-        tripId: state.trip.id,
+        tripId: activeTrip!.id,
         title: title.trim(),
         category,
         date,

@@ -34,6 +34,7 @@ export interface PlacePin {
 export interface Trip {
   id: string;
   title: string;
+  emoji?: string;
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
   destinations: string[];

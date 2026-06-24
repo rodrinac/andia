@@ -1,13 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useNavigation } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Latte } from '@/constants/theme';
-import { useTripStore } from '@/store/trip-store';
+import { generateId, useTripStore } from '@/store/trip-store';
 import type { PlacePin } from '@/types/trip';
 
 function getDaysBetween(start: string, end: string): string[] {
@@ -21,20 +23,64 @@ function getDaysBetween(start: string, end: string): string[] {
   return days;
 }
 
+function AndiaWordmark() {
+  return (
+    <Svg width="300" height="110" viewBox="0 0 300 110" fill="none">
+      <Defs>
+        <LinearGradient id="andiaGradient" x1="20" y1="20" x2="280" y2="95" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={Latte.blue} />
+          <Stop offset="0.5" stopColor={Latte.mauve} />
+          <Stop offset="1" stopColor={Latte.peach} />
+        </LinearGradient>
+      </Defs>
+      <Path
+        d="M18 84C18 66 32 48 52 48C66 48 76 55 81 66L71 71C68 63 61 58 52 58C38 58 28 70 28 84H18ZM45 77H59L52 62L45 77Z"
+        fill={Latte.overlay0}
+        opacity={0.2}
+      />
+      <SvgText
+        x="20"
+        y="78"
+        fontSize="64"
+        fontWeight="800"
+        fill="url(#andiaGradient)"
+        letterSpacing="1"
+      >
+        Andia
+      </SvgText>
+    </Svg>
+  );
+}
+
 export default function TimelineScreen() {
-  const { state, loaded } = useTripStore();
+  const { state, dispatch, loaded } = useTripStore();
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { trip, places } = state;
+  const { trips, activeTripId, places } = state;
+  const [tripPlace, setTripPlace] = useState('');
+  const [tripWhen, setTripWhen] = useState('now');
+  const [tripEmoji, setTripEmoji] = useState('');
+  const [showTripSwitcher, setShowTripSwitcher] = useState(false);
+
+  const activeTrip = useMemo(
+    () => trips.find((trip) => trip.id === activeTripId),
+    [trips, activeTripId],
+  );
+
+  const activeTripPlaces = useMemo(
+    () => places.filter((place) => place.tripId === activeTripId),
+    [places, activeTripId],
+  );
 
   const sections = useMemo(() => {
-    if (!trip?.startDate || !trip?.endDate) return [];
-    const days = getDaysBetween(trip.startDate, trip.endDate);
+    if (!activeTrip?.startDate || !activeTrip?.endDate) return [];
+    const days = getDaysBetween(activeTrip.startDate, activeTrip.endDate);
     const grouped: Record<string, PlacePin[]> = {};
     for (const day of days) {
       grouped[day] = [];
     }
-    for (const place of places) {
+    for (const place of activeTripPlaces) {
       if (grouped[place.date]) {
         grouped[place.date].push(place);
       }
@@ -51,28 +97,313 @@ export default function TimelineScreen() {
       dayNumber: i + 1,
       places: grouped[date],
     }));
-  }, [trip, places]);
+  }, [activeTrip, activeTripPlaces]);
 
-  const totalStops = places.length;
+  const totalStops = activeTripPlaces.length;
   const dayCount = sections.length;
+  const shouldShowOnboarding = loaded && trips.length === 0;
+  const hasTripPlace = tripPlace.trim().length > 0;
+  const advancedFieldsAnimation = useRef(new Animated.Value(0)).current;
+  const logoFadeAnimation = useRef(new Animated.Value(1)).current;
+  const topMenuFadeAnimation = useRef(new Animated.Value(0)).current;
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    Animated.timing(advancedFieldsAnimation, {
+      toValue: hasTripPlace ? 1 : 0,
+      duration: 260,
+      useNativeDriver: false,
+    }).start();
+  }, [advancedFieldsAnimation, hasTripPlace]);
+
+  useEffect(() => {
+    navigation.setOptions({
+      tabBarStyle: shouldShowOnboarding ? { display: 'none' } : undefined,
+    });
+  }, [navigation, shouldShowOnboarding]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => setIsKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(logoFadeAnimation, {
+        toValue: isKeyboardVisible ? 0 : 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(topMenuFadeAnimation, {
+        toValue: isKeyboardVisible ? 1 : 0,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isKeyboardVisible, logoFadeAnimation, topMenuFadeAnimation]);
+
+  function getTodayIsoDate() {
+    return new Date().toISOString().split('T')[0];
+  }
+
+  function normalizeStartDate(whenInput: string) {
+    const value = whenInput.trim();
+    if (!value || value.toLowerCase() === 'now') {
+      return getTodayIsoDate();
+    }
+
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(value)) {
+      return null;
+    }
+
+    const parsedDate = new Date(value + 'T00:00:00');
+    if (Number.isNaN(parsedDate.getTime())) {
+      return null;
+    }
+
+    return value;
+  }
+
+  function handleCreateFirstTrip() {
+    const destination = tripPlace.trim();
+    if (!destination) {
+      Alert.alert('Trip setup', 'Place is required.');
+      return;
+    }
+
+    const startDate = normalizeStartDate(tripWhen);
+    if (!startDate) {
+      Alert.alert('Trip setup', 'When should be "now" or YYYY-MM-DD.');
+      return;
+    }
+
+    const emoji = tripEmoji.trim();
+    const title = `${emoji} ${destination}`.trim();
+
+    const trip = {
+      id: generateId(),
+      title,
+      emoji: emoji || undefined,
+      startDate,
+      endDate: startDate,
+      destinations: [destination],
+    };
+
+    dispatch({ type: 'CREATE_TRIP', trip });
+  }
+
+  function handleSelectTrip(tripId: string) {
+    dispatch({ type: 'SET_ACTIVE_TRIP', tripId });
+    setShowTripSwitcher(false);
+  }
+
+  function handleClearTrips() {
+    Alert.alert('Clear all trips?', 'This will remove all trips and timeline stops.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: () => {
+          dispatch({ type: 'CLEAR_ALL_DATA' });
+          setTripPlace('');
+          setTripWhen('now');
+          setTripEmoji('');
+          setShowTripSwitcher(false);
+        },
+      },
+    ]);
+  }
 
   if (!loaded) return null;
+
+  if (shouldShowOnboarding) {
+    return (
+      <KeyboardAvoidingView
+        style={styles.screen}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={[styles.onboardingFrame, { paddingTop: insets.top + 6 }]}>
+          <View style={styles.onboardingTopArea}>
+            <Animated.View
+              style={[
+                styles.logoWrap,
+                {
+                  opacity: logoFadeAnimation,
+                  transform: [
+                    {
+                      translateY: logoFadeAnimation.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-12, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <AndiaWordmark />
+            </Animated.View>
+
+            <Animated.View
+              pointerEvents={isKeyboardVisible ? 'auto' : 'none'}
+              style={[styles.topMenuOnKeyboard, { opacity: topMenuFadeAnimation }]}
+            >
+              <Text style={styles.topMenuTitle}>Andia</Text>
+              <Text style={styles.topMenuSubtitle}>Where do You Wanna Go?</Text>
+            </Animated.View>
+          </View>
+
+          <View style={styles.onboardingBottomArea}>
+            <View style={styles.onboardingWrap}>
+              <Text style={styles.onboardingTitle}>Where do You Wanna Go?</Text>
+              <Text style={styles.onboardingSubtitle}>
+                Start your first trip. You can add more trips later.
+              </Text>
+
+              <Text style={styles.label}>Place *</Text>
+              <TextInput
+                style={styles.input}
+                value={tripPlace}
+                onChangeText={setTripPlace}
+                placeholder="Rome"
+                placeholderTextColor={Latte.overlay0}
+              />
+
+              <Animated.View
+                pointerEvents={hasTripPlace ? 'auto' : 'none'}
+                style={[
+                  styles.advancedFieldsWrap,
+                  {
+                    opacity: advancedFieldsAnimation,
+                    maxHeight: advancedFieldsAnimation.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, 140],
+                    }),
+                    transform: [
+                      {
+                        translateY: advancedFieldsAnimation.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [-8, 0],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.rowFields}>
+                  <View style={styles.rowFieldCol}>
+                    <Text style={styles.label}>When</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={tripWhen}
+                      onChangeText={setTripWhen}
+                      placeholder="now"
+                      placeholderTextColor={Latte.overlay0}
+                    />
+                  </View>
+
+                  <View style={styles.rowFieldCol}>
+                    <Text style={styles.label}>Emoji</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={tripEmoji}
+                      onChangeText={setTripEmoji}
+                      placeholder="🇮🇹"
+                      placeholderTextColor={Latte.overlay0}
+                    />
+                  </View>
+                </View>
+              </Animated.View>
+
+              <Pressable
+                style={({ pressed }) => [styles.onboardingButton, pressed && styles.onboardingButtonPressed]}
+                onPress={handleCreateFirstTrip}
+              >
+                <Text style={styles.onboardingButtonText}>Create Trip</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  if (!activeTrip) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>No active trip found</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.flag}>🇮🇹</Text>
+        <Text style={styles.flag}>{activeTrip.emoji ?? '🧳'}</Text>
         <View style={styles.headerText}>
-          <Text style={styles.tripTitle}>{trip.title}</Text>
+          <Text style={styles.tripTitle}>{activeTrip.title}</Text>
           <Text style={styles.tripMeta}>
-            {trip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop{totalStops !== 1 ? 's' : ''}
+            {activeTrip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop{totalStops !== 1 ? 's' : ''}
           </Text>
+        </View>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={({ pressed }) => [styles.switcherButton, pressed && styles.switcherButtonPressed]}
+            onPress={() => setShowTripSwitcher((current) => !current)}
+          >
+            <MaterialIcons name="swap-horiz" size={20} color={Latte.text} />
+          </Pressable>
         </View>
       </View>
 
+      {showTripSwitcher ? (
+        <View style={styles.switcherPanel}>
+          <Text style={styles.switcherTitle}>Switch Trip</Text>
+          <ScrollView style={styles.switcherList} contentContainerStyle={styles.switcherListContent}>
+            {trips.map((trip) => {
+              const selected = trip.id === activeTripId;
+              return (
+                <Pressable
+                  key={trip.id}
+                  style={[styles.switcherTripRow, selected && styles.switcherTripRowSelected]}
+                  onPress={() => handleSelectTrip(trip.id)}
+                >
+                  <Text style={styles.switcherTripEmoji}>{trip.emoji ?? '🧳'}</Text>
+                  <Text
+                    style={[styles.switcherTripTitle, selected && styles.switcherTripTitleSelected]}
+                    numberOfLines={1}
+                  >
+                    {trip.title}
+                  </Text>
+                  {selected ? <MaterialIcons name="check" size={18} color={Latte.green} /> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Pressable
+            style={({ pressed }) => [styles.clearTripsButton, pressed && styles.clearTripsButtonPressed]}
+            onPress={handleClearTrips}
+          >
+            <MaterialIcons name="delete-forever" size={18} color={Latte.red} />
+            <Text style={styles.clearTripsText}>Clear</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {/* Timeline */}
-      {places.length === 0 ? (
+      {activeTripPlaces.length === 0 ? (
         <View style={styles.emptyState}>
           <MaterialIcons name="flight" size={48} color={Latte.surface1} />
           <Text style={styles.emptyTitle}>Your trip timeline is empty</Text>
@@ -143,6 +474,191 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
+  },
+  headerActions: {
+    marginLeft: 8,
+  },
+  switcherButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Latte.surface0,
+    borderWidth: 1,
+    borderColor: Latte.surface1,
+  },
+  switcherButtonPressed: {
+    opacity: 0.8,
+  },
+  switcherPanel: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 4,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Latte.surface0,
+    backgroundColor: Latte.mantle,
+    padding: 12,
+    gap: 10,
+  },
+  switcherTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Latte.subtext1,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  switcherList: {
+    maxHeight: 170,
+  },
+  switcherListContent: {
+    gap: 8,
+  },
+  switcherTripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: Latte.surface1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  switcherTripRowSelected: {
+    borderColor: Latte.green,
+    backgroundColor: Latte.green + '15',
+  },
+  switcherTripEmoji: {
+    fontSize: 16,
+  },
+  switcherTripTitle: {
+    flex: 1,
+    fontSize: 14,
+    color: Latte.text,
+    fontWeight: '500',
+  },
+  switcherTripTitleSelected: {
+    fontWeight: '700',
+  },
+  clearTripsButton: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Latte.red,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: Latte.red + '12',
+  },
+  clearTripsButtonPressed: {
+    opacity: 0.82,
+  },
+  clearTripsText: {
+    color: Latte.red,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  onboardingFrame: {
+    flex: 1,
+  },
+  onboardingTopArea: {
+    minHeight: 170,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  logoWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topMenuOnKeyboard: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    top: 10,
+    alignItems: 'center',
+  },
+  topMenuTitle: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: Latte.text,
+    letterSpacing: 0.6,
+  },
+  topMenuSubtitle: {
+    marginTop: 2,
+    fontSize: 13,
+    color: Latte.subtext0,
+  },
+  onboardingBottomArea: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingBottom: 18,
+  },
+  onboardingWrap: {
+    margin: 20,
+    backgroundColor: Latte.mantle,
+    borderWidth: 1,
+    borderColor: Latte.surface0,
+    borderRadius: 20,
+    padding: 20,
+  },
+  onboardingTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: Latte.text,
+  },
+  onboardingSubtitle: {
+    marginTop: 6,
+    fontSize: 14,
+    color: Latte.subtext0,
+  },
+  label: {
+    marginTop: 14,
+    marginBottom: 6,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Latte.subtext0,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  input: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: Latte.text,
+    borderWidth: 1,
+    borderColor: Latte.surface1,
+  },
+  advancedFieldsWrap: {
+    overflow: 'hidden',
+  },
+  rowFields: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  rowFieldCol: {
+    flex: 1,
+  },
+  onboardingButton: {
+    marginTop: 20,
+    backgroundColor: Latte.mauve,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  onboardingButtonPressed: {
+    opacity: 0.85,
+  },
+  onboardingButtonText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 15,
   },
   tripTitle: {
     fontSize: 22,
