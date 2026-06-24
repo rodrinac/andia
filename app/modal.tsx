@@ -208,6 +208,7 @@ export default function AddPlaceModal() {
         <TextInput
           style={styles.input}
           placeholder="YYYY-MM-DD"
+          keyboardType='number-pad'
           placeholderTextColor={Latte.overlay0}
           value={date}
           onChangeText={setDate}
@@ -220,6 +221,7 @@ export default function AddPlaceModal() {
             <TextInput
               style={styles.input}
               placeholder="HH:MM"
+              keyboardType='numeric'
               placeholderTextColor={Latte.overlay0}
               value={startTime}
               onChangeText={setStartTime}
@@ -230,6 +232,7 @@ export default function AddPlaceModal() {
             <TextInput
               style={styles.input}
               placeholder="HH:MM"
+              keyboardType='numeric'
               placeholderTextColor={Latte.overlay0}
               value={endTime}
               onChangeText={setEndTime}
