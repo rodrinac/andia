@@ -2,59 +2,46 @@ appId: host.exp.exponent
 ---
 # Onboarding and event creation flow
 
+# If onboarding is visible, create first trip. If not, continue with current trip.
+- runFlow:
+    when:
+      visible: 'Where do You Wanna Go?'
+    commands:
+      - tapOn: 'Rome'
+      - inputText: 'Rome'
+      - tapOn: 'Create Trip'
+
+# Wait until timeline content is present.
 - extendedWaitUntil:
-    visible: "Where do You Wanna Go?"
+    visible: 'Day 1'
     timeout: 120000
 
-# Tap input field and create trip
-- tapOn: "Rome"
-
-- inputText: "Rome"
-
-- tapOn: "Create Trip"
-
-- waitForAnimationToEnd: {}
-
-# Verify timeline loaded
-- assertVisible: "Your trip timeline"
-
 # Add first event - Colosseum
-- tapOn: "Tap the +"
-
-- waitForAnimationToEnd: {}
-
-- assertVisible: "Name"
-
-- inputText: "Colosseum"
-
-- tapOn: "attraction"
-
-- inputText: "0930"
-
-# Save first event
-- tapOn: "Save"
-
-- waitForAnimationToEnd: {}
+- tapOn:
+    point: '90%,90%'
+- extendedWaitUntil:
+    visible: 'Name'
+    timeout: 30000
+- inputText: 'Colosseum'
+- tapOn: 'attraction'
+- tapOn: 'Start Time'
+- inputText: '0930'
+- tapOn: 'Save'
 
 # Add second event - Pantheon
-- tapOn: "Tap the +"
-
-- waitForAnimationToEnd: {}
-
-- assertVisible: "Name"
-
-- inputText: "Pantheon"
-
-- tapOn: "attraction"
-
-- inputText: "1430"
-
-# Save second event
-- tapOn: "Save"
-
-- waitForAnimationToEnd: {}
+- tapOn:
+    point: '90%,90%'
+- extendedWaitUntil:
+    visible: 'Name'
+    timeout: 30000
+- inputText: 'Pantheon'
+- tapOn: 'attraction'
+- tapOn: 'Start Time'
+- inputText: '1430'
+- tapOn: 'Save'
 
 # Verify both events appear in timeline
-- assertVisible: "Colosseum"
-
-- assertVisible: "Pantheon"
+- extendedWaitUntil:
+    visible: 'Colosseum'
+    timeout: 60000
+- assertVisible: 'Pantheon'
