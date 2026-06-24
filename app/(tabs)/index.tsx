@@ -229,10 +229,17 @@ export default function TimelineScreen() {
     return (
       <KeyboardAvoidingView
         style={styles.screen}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={insets.top}
       >
-        <View style={[styles.onboardingFrame, { paddingTop: insets.top + 6 }]}>
-          <View style={styles.onboardingTopArea}>
+        <View
+          style={[
+            styles.onboardingFrame,
+            { paddingTop: insets.top + 6 },
+            isKeyboardVisible && styles.onboardingFrameKeyboard,
+          ]}
+        >
+          <View style={[styles.onboardingTopArea, isKeyboardVisible && styles.onboardingTopAreaKeyboard]}>
             <Animated.View
               style={[
                 styles.logoWrap,
@@ -261,8 +268,8 @@ export default function TimelineScreen() {
             </Animated.View>
           </View>
 
-          <View style={styles.onboardingBottomArea}>
-            <View style={styles.onboardingWrap}>
+          <View style={[styles.onboardingBottomArea, isKeyboardVisible && styles.onboardingBottomAreaKeyboard]}>
+            <View style={[styles.onboardingWrap, isKeyboardVisible && styles.onboardingWrapKeyboard]}>
               <Text style={styles.onboardingTitle}>Where do You Wanna Go?</Text>
               <Text style={styles.onboardingSubtitle}>
                 Start your first trip. You can add more trips later.
@@ -565,11 +572,18 @@ const styles = StyleSheet.create({
   onboardingFrame: {
     flex: 1,
   },
+  onboardingFrameKeyboard: {
+    justifyContent: 'flex-start',
+  },
   onboardingTopArea: {
     minHeight: 170,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
+  },
+  onboardingTopAreaKeyboard: {
+    minHeight: 74,
+    justifyContent: 'flex-start',
   },
   logoWrap: {
     alignItems: 'center',
@@ -598,6 +612,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingBottom: 18,
   },
+  onboardingBottomAreaKeyboard: {
+    justifyContent: 'flex-start',
+    paddingBottom: 8,
+  },
   onboardingWrap: {
     margin: 20,
     backgroundColor: Latte.mantle,
@@ -605,6 +623,10 @@ const styles = StyleSheet.create({
     borderColor: Latte.surface0,
     borderRadius: 20,
     padding: 20,
+  },
+  onboardingWrapKeyboard: {
+    marginTop: 8,
+    marginBottom: 8,
   },
   onboardingTitle: {
     fontSize: 28,
