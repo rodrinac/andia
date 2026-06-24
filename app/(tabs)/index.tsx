@@ -39,12 +39,13 @@ function AndiaWordmark() {
         opacity={0.2}
       />
       <SvgText
-        x="20"
+        x="150"
         y="78"
         fontSize="64"
         fontWeight="800"
         fill="url(#andiaGradient)"
         letterSpacing="1"
+        textAnchor="middle"
       >
         Andia
       </SvgText>
