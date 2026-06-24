@@ -1,0 +1,6 @@
+appId: host.exp.exponent
+---
+# Assumes Expo app is opened in Expo Go via exp:// URL.
+- assertVisible: "Where do You Wanna Go?"
+- inputText: "Rome"
+- assertVisible: "Create Trip"

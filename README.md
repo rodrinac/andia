@@ -48,3 +48,38 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## E2E testing
+
+This project includes two E2E setups:
+
+1. Playwright for Expo Web
+2. Maestro for Android (Expo Go)
+
+### Local: Playwright (web)
+
+```bash
+npm run test:e2e:web
+```
+
+Playwright starts Expo web server automatically from `playwright.config.ts`.
+
+### Local: Maestro (Android)
+
+Prerequisites:
+
+1. Android emulator running
+2. Expo Go installed in emulator
+3. App opened in Expo Go
+4. Maestro installed (`curl -Ls "https://get.maestro.mobile.dev" | bash`)
+
+Then run:
+
+```bash
+npm run test:e2e:android
+```
+
+### CI
+
+1. Web E2E workflow: `.github/workflows/e2e-web-playwright.yml`
+2. Android E2E workflow: `.github/workflows/e2e-android-maestro.yml`
