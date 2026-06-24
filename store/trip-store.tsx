@@ -71,6 +71,8 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
+
     AsyncStorage.getItem(STORAGE_KEY).then((data) => {
       if (data) {
         try {
@@ -82,9 +84,16 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
           // ignore corrupted data
         }
       }
-      setLoaded(true);
+
+      if (isMounted) {
+        setLoaded(true);
+      }
     });
-  }, [state, loaded]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (loaded) {
