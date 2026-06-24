@@ -59,6 +59,11 @@ jobs:
             adb wait-for-device
             adb shell am start -W -a android.intent.action.VIEW -d "exp://127.0.0.1:8081" host.exp.exponent || true
 
+            # Dismiss potential first-launch Expo overlays and ensure Expo Go
+            # is foregrounded before running Maestro.
+            adb shell input keyevent 4 || true
+            timeout 120 sh -c 'until adb shell dumpsys window windows 2>/dev/null | grep -q "host.exp.exponent"; do sleep 2; done'
+
             curl -Ls "https://get.maestro.mobile.dev" | bash
             echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
