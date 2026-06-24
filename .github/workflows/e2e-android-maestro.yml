@@ -38,7 +38,9 @@ jobs:
             npm ci
             npx expo start --android --non-interactive --port 8081 > expo.log 2>&1 &
 
-            timeout 300 sh -c 'until grep -q "Waiting on" expo.log || grep -q "Metro waiting on" expo.log; do sleep 5; done'
+            # Poll Metro's health endpoint instead of grepping logs (log text
+            # varies across Expo SDK versions and can race with buffering).
+            timeout 300 sh -c 'until curl -sf http://localhost:8081/status > /dev/null 2>&1; do sleep 5; done'
 
             curl -Ls "https://get.maestro.mobile.dev" | bash
             export PATH="$PATH:$HOME/.maestro/bin"
