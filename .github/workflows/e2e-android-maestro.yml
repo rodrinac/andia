@@ -50,9 +50,9 @@ jobs:
             timeout 300 sh -c 'until curl -sf http://localhost:8081/status > /dev/null 2>&1; do sleep 5; done'
 
             curl -Ls "https://get.maestro.mobile.dev" | bash
-            export PATH="$PATH:$HOME/.maestro/bin"
+            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
-            maestro test .maestro/flows/onboarding.yaml
+            PATH="$PATH:$HOME/.maestro/bin" maestro test .maestro/flows/onboarding.yaml
 
       - name: Upload Android E2E logs
         if: always()
