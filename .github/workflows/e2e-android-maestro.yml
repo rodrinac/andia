@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Enable KVM group perms
@@ -43,11 +43,21 @@ jobs:
           disable-animations: false
           script: |
             npm ci
+
+            # Ensure Expo Go does not keep stale AsyncStorage/session data
+            # between retries in CI.
+            adb wait-for-device
+            adb shell pm clear host.exp.exponent || true
+
             npx expo start --android --non-interactive --port 8081 > expo.log 2>&1 &
 
             # Poll Metro's health endpoint instead of grepping logs (log text
             # varies across Expo SDK versions and can race with buffering).
             timeout 300 sh -c 'until curl -sf http://localhost:8081/status > /dev/null 2>&1; do sleep 5; done'
+
+            # Force-open the Expo project in Expo Go after Metro is confirmed up.
+            adb wait-for-device
+            adb shell am start -W -a android.intent.action.VIEW -d "exp://127.0.0.1:8081" host.exp.exponent || true
 
             curl -Ls "https://get.maestro.mobile.dev" | bash
             echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -61,4 +71,5 @@ jobs:
           name: android-e2e-logs
           path: |
             expo.log
+            /home/runner/.maestro/tests
           if-no-files-found: ignore
