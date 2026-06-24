@@ -11,10 +11,11 @@ appId: host.exp.exponent
       - inputText: 'Rome'
       - tapOn: 'Create Trip'
 
-# Wait until timeline content is present.
+# Wait until FAB is present (timeline screen ready).
 - extendedWaitUntil:
-    visible: 'Day 1'
+    visible: 'add'
     timeout: 120000
+- assertVisible: 'add'
 
 # Add first event - Colosseum
 - tapOn:
