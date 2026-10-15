@@ -51,7 +51,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          disable-animations: true
+          disable-animations: false
           script: bash scripts/test-e2e-android.sh
 
       - name: Upload Android E2E logs
@@ -62,5 +62,8 @@ jobs:
           path: |
             expo.log
             android-e2e-logcat.txt
+            android-e2e-ui.xml
+            android-e2e-screen.png
             /home/runner/.maestro/tests
           if-no-files-found: ignore
+          include-hidden-files: true

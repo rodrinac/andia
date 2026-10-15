@@ -39,6 +39,10 @@ yarn-error.*
 # Playwright
 playwright-report/
 test-results/
+expo.log
+android-e2e-*.txt
+android-e2e-*.xml
+android-e2e-*.png
 
 app-example
 

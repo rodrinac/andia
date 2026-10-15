@@ -2,18 +2,19 @@ appId: host.exp.exponent
 ---
 # Onboarding and event creation flow
 
-# Expo Go can show its own first-launch overlay before rendering the project.
+# The CI setup clears Expo Go's data, so wait for its delayed first-launch menu.
 - extendedWaitUntil:
-    visible: 'Continue|Where do You Wanna Go\?'
+    visible: 'Continue'
     timeout: 120000
-- runFlow:
-    when:
-      visible: 'Continue'
-    commands:
-      - tapOn: 'Continue'
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible: 'Reload'
+    timeout: 30000
+- pressKey: Back
+- openLink: "${typeof EXPO_PROJECT_URL === 'undefined' ? 'exp://127.0.0.1:8081' : EXPO_PROJECT_URL}"
 
 - extendedWaitUntil:
-    visible: 'Where do You Wanna Go?'
+    visible: 'Where do You Wanna Go\?'
     timeout: 120000
 - tapOn: 'Rome'
 - inputText: 'Rome'
