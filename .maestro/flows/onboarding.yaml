@@ -2,14 +2,27 @@ appId: host.exp.exponent
 ---
 # Onboarding and event creation flow
 
-# If onboarding is visible, create first trip. If not, continue with current trip.
+# Expo Go can show its own first-launch overlay before rendering the project.
+- extendedWaitUntil:
+    visible: 'Continue|Where do You Wanna Go\?'
+    timeout: 120000
 - runFlow:
     when:
-      visible: 'Where do You Wanna Go?'
+      visible: 'Continue'
     commands:
-      - tapOn: 'Rome'
-      - inputText: 'Rome'
-      - tapOn: 'Create Trip'
+      - tapOn: 'Continue'
+
+- extendedWaitUntil:
+    visible: 'Where do You Wanna Go?'
+    timeout: 120000
+- tapOn: 'Rome'
+- inputText: 'Rome'
+- hideKeyboard
+- tapOn: 'Create Trip'
+- extendedWaitUntil:
+    visible:
+      id: 'add-stop-fab'
+    timeout: 30000
 
 # Add first event - Colosseum
 - tapOn:
@@ -20,10 +33,12 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Colosseum'
+- hideKeyboard
 - tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '0930'
+- hideKeyboard
 - tapOn:
     id: 'save-button'
 
@@ -36,10 +51,12 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Pantheon'
+- hideKeyboard
 - tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '1430'
+- hideKeyboard
 - tapOn:
     id: 'save-button'
 
