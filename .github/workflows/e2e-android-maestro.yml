@@ -34,6 +34,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Expo SDK compatibility
+        run: npx expo install --check
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
       - name: Start Android emulator and run Maestro flow
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -41,33 +52,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: |
-            npm ci
-
-            # Ensure Expo Go does not keep stale AsyncStorage/session data
-            # between retries in CI.
-            adb wait-for-device
-            adb shell pm clear host.exp.exponent || true
-
-            npx expo start --android --non-interactive --port 8081 > expo.log 2>&1 &
-
-            # Poll Metro's health endpoint instead of grepping logs (log text
-            # varies across Expo SDK versions and can race with buffering).
-            timeout 300 sh -c 'until curl -sf http://localhost:8081/status > /dev/null 2>&1; do sleep 5; done'
-
-            # Force-open the Expo project in Expo Go after Metro is confirmed up.
-            adb wait-for-device
-            adb shell am start -W -a android.intent.action.VIEW -d "exp://127.0.0.1:8081" host.exp.exponent || true
-
-            # Dismiss potential first-launch Expo overlays and ensure Expo Go
-            # is foregrounded before running Maestro.
-            adb shell input keyevent 4 || true
-            timeout 120 sh -c 'until adb shell dumpsys window windows 2>/dev/null | grep -q "host.exp.exponent"; do sleep 2; done'
-
-            curl -Ls "https://get.maestro.mobile.dev" | bash
-            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-
-            PATH="$PATH:$HOME/.maestro/bin" maestro test .maestro/flows/onboarding.yaml
+          script: bash scripts/test-e2e-android.sh
 
       - name: Upload Android E2E logs
         if: always()
@@ -76,5 +61,9 @@ jobs:
           name: android-e2e-logs
           path: |
             expo.log
+            android-e2e-logcat.txt
+            android-e2e-ui.xml
+            android-e2e-screen.png
             /home/runner/.maestro/tests
           if-no-files-found: ignore
+          include-hidden-files: true

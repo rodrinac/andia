@@ -26,11 +26,11 @@ import type { PlacePin } from '@/types/trip';
 
 function getDaysBetween(start: string, end: string): string[] {
   const days: string[] = [];
-  const d = new Date(start + 'T00:00:00');
-  const endDate = new Date(end + 'T00:00:00');
+  const d = new Date(start + 'T00:00:00Z');
+  const endDate = new Date(end + 'T00:00:00Z');
   while (d <= endDate) {
     days.push(d.toISOString().split('T')[0]);
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return days;
 }

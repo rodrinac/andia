@@ -2,14 +2,28 @@ appId: host.exp.exponent
 ---
 # Onboarding and event creation flow
 
-# If onboarding is visible, create first trip. If not, continue with current trip.
-- runFlow:
-    when:
-      visible: 'Where do You Wanna Go?'
-    commands:
-      - tapOn: 'Rome'
-      - inputText: 'Rome'
-      - tapOn: 'Create Trip'
+# The CI setup clears Expo Go's data, so wait for its delayed first-launch menu.
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 120000
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible: 'Reload'
+    timeout: 30000
+- pressKey: Back
+- openLink: "${typeof EXPO_PROJECT_URL === 'undefined' ? 'exp://127.0.0.1:8081' : EXPO_PROJECT_URL}"
+
+- extendedWaitUntil:
+    visible: 'Where do You Wanna Go\?'
+    timeout: 120000
+- tapOn: 'Rome'
+- inputText: 'Rome'
+- hideKeyboard
+- tapOn: 'Create Trip'
+- extendedWaitUntil:
+    visible:
+      id: 'add-stop-fab'
+    timeout: 30000
 
 # Add first event - Colosseum
 - tapOn:
@@ -20,10 +34,12 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Colosseum'
+- hideKeyboard
 - tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '0930'
+- hideKeyboard
 - tapOn:
     id: 'save-button'
 
@@ -36,10 +52,12 @@ appId: host.exp.exponent
 - tapOn:
     id: 'place-name-input'
 - inputText: 'Pantheon'
+- hideKeyboard
 - tapOn: 'Attraction'
 - tapOn:
     id: 'start-time-input'
 - inputText: '1430'
+- hideKeyboard
 - tapOn:
     id: 'save-button'
 

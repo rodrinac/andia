@@ -10,7 +10,8 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: 'npx expo start --web --non-interactive --port 4173',
+    command: 'npx expo start --web --port 4173',
+    env: { CI: '1', EXPO_NO_TELEMETRY: '1' },
     url: 'http://127.0.0.1:4173',
     timeout: 180000,
     reuseExistingServer: !process.env.CI,
