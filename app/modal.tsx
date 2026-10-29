@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -71,25 +71,27 @@ export default function AddPlaceModal() {
   const [reservationInfo, setReservationInfo] = useState('');
   const [tips, setTips] = useState('');
 
-  useEffect(() => {
-    if (!editingPlace && activeTrip) {
-      setDate(activeTrip.startDate);
-    }
-  }, [editingPlace, activeTrip]);
+  // The store hydrates asynchronously, so the trip/place may only appear after the first render.
+  const [syncedTrip, setSyncedTrip] = useState(activeTrip);
+  const [syncedPlace, setSyncedPlace] = useState<PlacePin>();
 
-  useEffect(() => {
-    if (editingPlace) {
-      setTitle(editingPlace.title);
-      setCategory(editingPlace.category);
-      setDate(editingPlace.date);
-      setStartTime(editingPlace.startTime ?? '');
-      setEndTime(editingPlace.endTime ?? '');
-      setCity(editingPlace.city);
-      setNotes(editingPlace.notes ?? '');
-      setReservationInfo(editingPlace.reservationInfo ?? '');
-      setTips(editingPlace.tips ?? '');
-    }
-  }, [editingPlace]);
+  if (!editingPlace && activeTrip && activeTrip !== syncedTrip) {
+    setSyncedTrip(activeTrip);
+    setDate(activeTrip.startDate);
+  }
+
+  if (editingPlace && editingPlace !== syncedPlace) {
+    setSyncedPlace(editingPlace);
+    setTitle(editingPlace.title);
+    setCategory(editingPlace.category);
+    setDate(editingPlace.date);
+    setStartTime(editingPlace.startTime ?? '');
+    setEndTime(editingPlace.endTime ?? '');
+    setCity(editingPlace.city);
+    setNotes(editingPlace.notes ?? '');
+    setReservationInfo(editingPlace.reservationInfo ?? '');
+    setTips(editingPlace.tips ?? '');
+  }
 
   function handleSave() {
     if (!editingPlace && !activeTrip) {
@@ -131,8 +133,8 @@ export default function AddPlaceModal() {
       const dateChanged = editingPlace.date !== date;
       const newSequenceOrder = dateChanged
         ? state.places.filter(
-          (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
-        ).length
+            (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
+          ).length
         : editingPlace.sequenceOrder;
 
       const updated: PlacePin = {

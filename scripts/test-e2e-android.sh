@@ -2,18 +2,20 @@
 set -euo pipefail
 
 # Expo Go contains the native modules for one SDK; keep its APK aligned with the app.
-test "$(node -p 'require("expo/package.json").version.split(".")[0]')" = 54
+test "$(node -p 'require("expo/package.json").version.split(".")[0]')" = 58
 android_artifacts="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/andia-android-e2e"
 mkdir -p "$android_artifacts"
-expo_apk="$android_artifacts/Expo-Go-54.0.8.apk"
+expo_apk="$android_artifacts/Expo-Go-58.0.5.apk"
 if [ ! -f "$expo_apk" ]; then
   curl --fail --location --retry 3 \
-    'https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.8/Expo-Go-54.0.8.apk' \
+    'https://github.com/expo/expo-go-releases/releases/download/Expo-Go-58.0.5/Expo-Go-58.0.5.apk' \
     --output "$expo_apk"
 fi
-printf '%s  %s\n' 'd72ed2cec15bf029c942d1cb70c933976ec83048e00d130bbfa6bad8cf22331a' "$expo_apk" | shasum -a 256 -c
+printf '%s  %s\n' 'd979cf81c56c5432c5aa69adc9497521ee72d1f87e92eee33bc949167a40f1a6' "$expo_apk" | shasum -a 256 -c
 
 adb wait-for-device
+# The slow CI emulator can raise ANR dialogs for system apps (e.g. the launcher) that cover Expo Go.
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$expo_apk"
 adb shell pm clear host.exp.exponent
 metro_port="${ANDIA_E2E_PORT:-8081}"
@@ -45,6 +47,8 @@ for attempt in $(seq 1 60); do
   sleep 5
 done
 
+# Expo Go's floating tools button overlaps the modal's Save button and would swallow taps.
+project_url="exp://127.0.0.1:$metro_port?__expo_disable_fab=1"
 adb shell am start -W -a android.intent.action.VIEW \
-  -d "exp://127.0.0.1:$metro_port" host.exp.exponent
-maestro test -e "EXPO_PROJECT_URL=exp://127.0.0.1:$metro_port" .maestro/flows/onboarding.yaml
+  -d "$project_url" host.exp.exponent
+maestro test -e "EXPO_PROJECT_URL=$project_url" .maestro/flows/onboarding.yaml
