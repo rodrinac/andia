@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -123,9 +123,9 @@ export default function TimelineScreen() {
   const dayCount = sections.length;
   const shouldShowOnboarding = loaded && trips.length === 0;
   const hasTripPlace = tripPlace.trim().length > 0;
-  const advancedFieldsAnimation = useRef(new Animated.Value(0)).current;
-  const logoFadeAnimation = useRef(new Animated.Value(1)).current;
-  const topMenuFadeAnimation = useRef(new Animated.Value(0)).current;
+  const [advancedFieldsAnimation] = useState(() => new Animated.Value(0));
+  const [logoFadeAnimation] = useState(() => new Animated.Value(1));
+  const [topMenuFadeAnimation] = useState(() => new Animated.Value(0));
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   useEffect(() => {
