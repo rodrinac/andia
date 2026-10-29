@@ -47,6 +47,8 @@ for attempt in $(seq 1 60); do
   sleep 5
 done
 
+# Expo Go's floating tools button overlaps the modal's Save button and would swallow taps.
+project_url="exp://127.0.0.1:$metro_port?__expo_disable_fab=1"
 adb shell am start -W -a android.intent.action.VIEW \
-  -d "exp://127.0.0.1:$metro_port" host.exp.exponent
-maestro test -e "EXPO_PROJECT_URL=exp://127.0.0.1:$metro_port" .maestro/flows/onboarding.yaml
+  -d "$project_url" host.exp.exponent
+maestro test -e "EXPO_PROJECT_URL=$project_url" .maestro/flows/onboarding.yaml
