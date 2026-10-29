@@ -14,6 +14,8 @@ fi
 printf '%s  %s\n' 'd979cf81c56c5432c5aa69adc9497521ee72d1f87e92eee33bc949167a40f1a6' "$expo_apk" | shasum -a 256 -c
 
 adb wait-for-device
+# The slow CI emulator can raise ANR dialogs for system apps (e.g. the launcher) that cover Expo Go.
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$expo_apk"
 adb shell pm clear host.exp.exponent
 metro_port="${ANDIA_E2E_PORT:-8081}"
