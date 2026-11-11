@@ -1,6 +1,5 @@
 import { CategoryBadge } from '@/components/category-badge';
-import { Colors, Latte, Mocha } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Colors, Latte } from '@/constants/theme';
 import { CATEGORY_CONFIG, type PlacePin } from '@/types/trip';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -15,11 +14,10 @@ interface TimelineCardProps {
 const DEFAULT_CATEGORY_COLOR = Latte.overlay1;
 
 export function TimelineCard({ place, isFirst, isLast, onPress }: TimelineCardProps) {
-  const colorScheme = useColorScheme() ?? 'light';
-  const themeColors = Colors[colorScheme];
+  const themeColors = Colors.light;
   const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? DEFAULT_CATEGORY_COLOR;
   const cardBackgroundColor = themeColors.card;
-  const cardShadowColor = colorScheme === 'dark' ? Mocha.crust : Latte.overlay2;
+  const cardShadowColor = Latte.overlay2;
 
   return (
     <View style={styles.row}>

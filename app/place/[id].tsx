@@ -1,12 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryBadge } from '@/components/category-badge';
-import { Latte } from '@/constants/theme';
+import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG } from '@/types/trip';
+import { confirmDestructive } from '@/utils/confirm';
+
+const isWeb = Platform.OS === 'web';
 
 export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,23 +44,21 @@ export default function PlaceDetailScreen() {
     const placeId = place!.id;
     const placeTitle = place!.title;
 
-    Alert.alert('Delete Stop', `Remove "${placeTitle}" from the timeline?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          dispatch({ type: 'DELETE_PLACE', id: placeId });
-          router.back();
-        },
+    confirmDestructive(
+      'Delete Stop',
+      `Remove "${placeTitle}" from the timeline?`,
+      () => {
+        dispatch({ type: 'DELETE_PLACE', id: placeId });
+        router.back();
       },
-    ]);
+      'Delete',
+    );
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: insets.top }]}>
       {/* Top bar */}
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, isWeb && styles.topBarWeb]}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
           <MaterialIcons name="arrow-back" size={22} color={Latte.text} />
         </Pressable>
@@ -83,7 +84,7 @@ export default function PlaceDetailScreen() {
         <View style={styles.body}>
           <CategoryBadge category={place.category} size="md" />
 
-          <Text style={styles.title}>{place.title}</Text>
+          <Text style={[styles.title, isWeb && styles.titleWeb]}>{place.title}</Text>
 
           {/* Date & time */}
           <View style={styles.infoRow}>
@@ -173,6 +174,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Latte.base,
   },
+  screenWeb: {
+    backgroundColor: 'transparent',
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -198,6 +202,9 @@ const styles = StyleSheet.create({
     borderBottomColor: Latte.surface0,
     backgroundColor: Latte.mantle,
   },
+  topBarWeb: {
+    backgroundColor: 'rgba(230, 233, 239, 0.92)',
+  },
   backBtn: {
     padding: 4,
   },
@@ -221,6 +228,11 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '700',
     color: Latte.text,
+    fontFamily: Fonts.serif,
+  },
+  titleWeb: {
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
   infoRow: {
     flexDirection: 'row',

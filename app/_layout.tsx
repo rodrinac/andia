@@ -1,10 +1,9 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
+import { DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
-import { Latte, Mocha } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Latte } from '@/constants/theme';
 import { TripProvider } from '@/store/trip-store';
 
 const LatteNavTheme = {
@@ -19,28 +18,14 @@ const LatteNavTheme = {
   },
 };
 
-const MochaNavTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: Mocha.mauve,
-    background: Mocha.base,
-    card: Mocha.mantle,
-    text: Mocha.text,
-    border: Mocha.surface0,
-  },
-};
-
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <TripProvider>
-      <ThemeProvider value={colorScheme === 'dark' ? MochaNavTheme : LatteNavTheme}>
+      <ThemeProvider value={LatteNavTheme}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
@@ -58,7 +43,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
-        <StatusBar style="auto" />
+        <StatusBar style="dark" />
       </ThemeProvider>
     </TripProvider>
   );
