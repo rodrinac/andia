@@ -40,7 +40,7 @@ function getDaysBetween(start: string, end: string): string[] {
 
 function AndiaWordmark() {
   return (
-    <View style={styles.wordmarkWrap}>
+    <View testID="andia-wordmark" style={[styles.wordmarkWrap, isWeb && styles.wordmarkWrapWeb]}>
       <Svg width="100%" height="100%" viewBox="0 0 300 110" fill="none">
         <Defs>
           <LinearGradient
@@ -288,7 +288,11 @@ export default function TimelineScreen() {
               ]}
             >
               <AndiaWordmark />
-              {isWeb ? <Text style={styles.brandTagline}>Your Italy trip companion</Text> : null}
+              {isWeb ? (
+                <Text testID="brand-tagline" style={styles.brandTagline}>
+                  Your Italy trip companion
+                </Text>
+              ) : null}
             </Animated.View>
 
             <Animated.View
@@ -308,6 +312,7 @@ export default function TimelineScreen() {
             ]}
           >
             <View
+              testID="onboarding-card"
               style={[
                 styles.onboardingWrap,
                 isKeyboardVisible && styles.onboardingWrapKeyboard,
@@ -404,7 +409,9 @@ export default function TimelineScreen() {
   }
 
   return (
-    <View style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: isWeb ? 0 : insets.top }]}>
+    <View
+      style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: isWeb ? 0 : insets.top }]}
+    >
       {/* Header */}
       <View style={[styles.header, isWeb && styles.headerWeb]}>
         <Text style={[styles.flag, isWeb && styles.flagWeb]}>{activeTrip.emoji ?? '🧳'}</Text>
@@ -686,12 +693,19 @@ const styles = StyleSheet.create({
     aspectRatio: 300 / 110,
     alignSelf: 'center',
   },
+  // Percentage width + aspectRatio collapses on react-native-web. A definite
+  // width lets aspectRatio reserve height, and maxWidth keeps it inside 375px.
+  wordmarkWrapWeb: {
+    width: 300,
+    maxWidth: '100%',
+  },
   brandTagline: {
-    marginTop: -8,
+    marginTop: 4,
     fontFamily: Fonts.sans,
     fontSize: 14,
     fontWeight: '500',
     color: Latte.subtext0,
+    textAlign: 'center',
   },
   topMenuOnKeyboard: {
     position: 'absolute',
@@ -719,8 +733,13 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
   },
   onboardingBottomAreaWeb: {
+    // `flex: 1` on the base style leaves flexBasis at 0. Grow/shrink alone
+    // collapse this box to its padding, and the card is then centered on top
+    // of the wordmark. `auto` sizes the area to the card so the top area
+    // pushes it down.
     flexGrow: 0,
     flexShrink: 0,
+    flexBasis: 'auto',
     justifyContent: 'center',
     paddingBottom: 28,
   },

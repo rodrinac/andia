@@ -8,6 +8,38 @@ test('shows first-run onboarding prompt', async ({ page }) => {
   await expect(page.getByText('Create Trip', { exact: true })).toBeVisible();
 });
 
+test('keeps the wordmark and tagline above the onboarding card', async ({ page }) => {
+  for (const width of [375, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+
+    const wordmark = page.getByTestId('andia-wordmark');
+    const tagline = page.getByTestId('brand-tagline');
+    const card = page.getByTestId('onboarding-card');
+
+    await expect(wordmark).toBeVisible();
+    await expect(tagline).toBeVisible();
+    await expect(card).toBeVisible();
+
+    const wordmarkBox = await wordmark.boundingBox();
+    const taglineBox = await tagline.boundingBox();
+    const cardBox = await card.boundingBox();
+
+    expect(wordmarkBox, `wordmark box at ${width}px`).not.toBeNull();
+    expect(taglineBox, `tagline box at ${width}px`).not.toBeNull();
+    expect(cardBox, `card box at ${width}px`).not.toBeNull();
+    if (!wordmarkBox || !taglineBox || !cardBox) continue;
+
+    expect(wordmarkBox.height, `wordmark height at ${width}px`).toBeGreaterThan(40);
+    expect(taglineBox.y, `tagline below wordmark at ${width}px`).toBeGreaterThanOrEqual(
+      wordmarkBox.y + wordmarkBox.height - 1,
+    );
+    expect(cardBox.y, `card below tagline at ${width}px`).toBeGreaterThanOrEqual(
+      taglineBox.y + taglineBox.height - 1,
+    );
+  }
+});
+
 test('create trip and verify trip state persists', async ({ page }) => {
   await page.goto('/');
   await page.getByPlaceholder('Rome').fill('Rome');
