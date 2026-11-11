@@ -24,9 +24,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Timeline',
-          tabBarIcon: ({ color }) => (
-            <IconSymbol size={26} name="calendar.badge.clock" color={color} />
-          ),
+          tabBarIcon: ({ color }) => <IconSymbol size={26} name="calendar" color={color} />,
         }}
       />
       <Tabs.Screen

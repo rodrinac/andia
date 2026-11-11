@@ -20,9 +20,12 @@ import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-na
 
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
-import { Latte } from '@/constants/theme';
+import { Fonts, Latte } from '@/constants/theme';
 import { generateId, useTripStore } from '@/store/trip-store';
 import type { PlacePin } from '@/types/trip';
+import { confirmDestructive } from '@/utils/confirm';
+
+const isWeb = Platform.OS === 'web';
 
 function getDaysBetween(start: string, end: string): string[] {
   const days: string[] = [];
@@ -37,38 +40,40 @@ function getDaysBetween(start: string, end: string): string[] {
 
 function AndiaWordmark() {
   return (
-    <Svg width="300" height="110" viewBox="0 0 300 110" fill="none">
-      <Defs>
-        <LinearGradient
-          id="andiaGradient"
-          x1="20"
-          y1="20"
-          x2="280"
-          y2="95"
-          gradientUnits="userSpaceOnUse"
+    <View style={styles.wordmarkWrap}>
+      <Svg width="100%" height="100%" viewBox="0 0 300 110" fill="none">
+        <Defs>
+          <LinearGradient
+            id="andiaGradient"
+            x1="20"
+            y1="20"
+            x2="280"
+            y2="95"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop offset="0" stopColor={Latte.blue} />
+            <Stop offset="0.5" stopColor={Latte.mauve} />
+            <Stop offset="1" stopColor={Latte.peach} />
+          </LinearGradient>
+        </Defs>
+        <Path
+          d="M18 84C18 66 32 48 52 48C66 48 76 55 81 66L71 71C68 63 61 58 52 58C38 58 28 70 28 84H18ZM45 77H59L52 62L45 77Z"
+          fill={Latte.overlay0}
+          opacity={0.2}
+        />
+        <SvgText
+          x="150"
+          y="78"
+          fontSize="64"
+          fontWeight="800"
+          fill="url(#andiaGradient)"
+          letterSpacing="1"
+          textAnchor="middle"
         >
-          <Stop offset="0" stopColor={Latte.blue} />
-          <Stop offset="0.5" stopColor={Latte.mauve} />
-          <Stop offset="1" stopColor={Latte.peach} />
-        </LinearGradient>
-      </Defs>
-      <Path
-        d="M18 84C18 66 32 48 52 48C66 48 76 55 81 66L71 71C68 63 61 58 52 58C38 58 28 70 28 84H18ZM45 77H59L52 62L45 77Z"
-        fill={Latte.overlay0}
-        opacity={0.2}
-      />
-      <SvgText
-        x="150"
-        y="78"
-        fontSize="64"
-        fontWeight="800"
-        fill="url(#andiaGradient)"
-        letterSpacing="1"
-        textAnchor="middle"
-      >
-        Andia
-      </SvgText>
-    </Svg>
+          Andia
+        </SvgText>
+      </Svg>
+    </View>
   );
 }
 
@@ -227,20 +232,18 @@ export default function TimelineScreen() {
   }
 
   function handleClearTrips() {
-    Alert.alert('Clear all trips?', 'This will remove all trips and timeline stops.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear',
-        style: 'destructive',
-        onPress: () => {
-          dispatch({ type: 'CLEAR_ALL_DATA' });
-          setTripPlace('');
-          setTripWhen('now');
-          setTripEmoji('');
-          setShowTripSwitcher(false);
-        },
+    confirmDestructive(
+      'Clear all trips?',
+      'This will remove all trips and timeline stops.',
+      () => {
+        dispatch({ type: 'CLEAR_ALL_DATA' });
+        setTripPlace('');
+        setTripWhen('now');
+        setTripEmoji('');
+        setShowTripSwitcher(false);
       },
-    ]);
+      'Clear',
+    );
   }
 
   if (!loaded) return null;
@@ -248,21 +251,24 @@ export default function TimelineScreen() {
   if (shouldShowOnboarding) {
     return (
       <KeyboardAvoidingView
-        style={styles.screen}
+        style={[styles.screen, isWeb && styles.screenWeb]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={insets.top}
       >
+        {isWeb ? <View pointerEvents="none" style={styles.onboardingGlow} /> : null}
         <View
           style={[
             styles.onboardingFrame,
             { paddingTop: insets.top + 6 },
             isKeyboardVisible && styles.onboardingFrameKeyboard,
+            isWeb && styles.onboardingFrameWeb,
           ]}
         >
           <View
             style={[
               styles.onboardingTopArea,
               isKeyboardVisible && styles.onboardingTopAreaKeyboard,
+              isWeb && styles.onboardingTopAreaWeb,
             ]}
           >
             <Animated.View
@@ -282,6 +288,7 @@ export default function TimelineScreen() {
               ]}
             >
               <AndiaWordmark />
+              {isWeb ? <Text style={styles.brandTagline}>Your Italy trip companion</Text> : null}
             </Animated.View>
 
             <Animated.View
@@ -297,12 +304,19 @@ export default function TimelineScreen() {
             style={[
               styles.onboardingBottomArea,
               isKeyboardVisible && styles.onboardingBottomAreaKeyboard,
+              isWeb && styles.onboardingBottomAreaWeb,
             ]}
           >
             <View
-              style={[styles.onboardingWrap, isKeyboardVisible && styles.onboardingWrapKeyboard]}
+              style={[
+                styles.onboardingWrap,
+                isKeyboardVisible && styles.onboardingWrapKeyboard,
+                isWeb && styles.onboardingWrapWeb,
+              ]}
             >
-              <Text style={styles.onboardingTitle}>Where do You Wanna Go?</Text>
+              <Text style={[styles.onboardingTitle, isWeb && styles.onboardingTitleWeb]}>
+                Where do You Wanna Go?
+              </Text>
               <Text style={styles.onboardingSubtitle}>
                 Start your first trip. You can add more trips later.
               </Text>
@@ -365,6 +379,7 @@ export default function TimelineScreen() {
               <Pressable
                 style={({ pressed }) => [
                   styles.onboardingButton,
+                  isWeb && styles.onboardingButtonWeb,
                   pressed && styles.onboardingButtonPressed,
                 ]}
                 onPress={handleCreateFirstTrip}
@@ -389,13 +404,13 @@ export default function TimelineScreen() {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: isWeb ? 0 : insets.top }]}>
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.flag}>{activeTrip.emoji ?? '🧳'}</Text>
+      <View style={[styles.header, isWeb && styles.headerWeb]}>
+        <Text style={[styles.flag, isWeb && styles.flagWeb]}>{activeTrip.emoji ?? '🧳'}</Text>
         <View style={styles.headerText}>
-          <Text style={styles.tripTitle}>{activeTrip.title}</Text>
-          <Text style={styles.tripMeta}>
+          <Text style={[styles.tripTitle, isWeb && styles.tripTitleWeb]}>{activeTrip.title}</Text>
+          <Text style={[styles.tripMeta, isWeb && styles.tripMetaWeb]}>
             {activeTrip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop
             {totalStops !== 1 ? 's' : ''}
           </Text>
@@ -494,7 +509,8 @@ export default function TimelineScreen() {
         testID="add-stop-fab"
         style={({ pressed }) => [
           styles.fab,
-          { bottom: insets.bottom + 16 },
+          { bottom: isWeb ? 28 : insets.bottom + 16 },
+          isWeb && styles.fabWeb,
           pressed && styles.fabPressed,
         ]}
         onPress={() => router.push('/modal')}
@@ -510,6 +526,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Latte.base,
   },
+  screenWeb: {
+    backgroundColor: 'transparent',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -520,8 +539,18 @@ const styles = StyleSheet.create({
     borderBottomColor: Latte.surface0,
     backgroundColor: Latte.mantle,
   },
+  headerWeb: {
+    backgroundColor: Latte.base,
+    borderBottomColor: Latte.surface0,
+    paddingHorizontal: 40,
+    paddingTop: 28,
+    paddingBottom: 20,
+  },
   flag: {
     fontSize: 32,
+  },
+  flagWeb: {
+    fontSize: 40,
   },
   headerText: {
     flex: 1,
@@ -616,14 +645,30 @@ const styles = StyleSheet.create({
   onboardingFrame: {
     flex: 1,
   },
+  onboardingFrameWeb: {
+    justifyContent: 'center',
+  },
   onboardingFrameKeyboard: {
     justifyContent: 'flex-start',
+  },
+  onboardingGlow: {
+    position: 'absolute',
+    top: -40,
+    left: -20,
+    right: -20,
+    height: 280,
+    borderRadius: 180,
+    backgroundColor: Latte.peach,
+    opacity: 0.12,
   },
   onboardingTopArea: {
     minHeight: 170,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
+  },
+  onboardingTopAreaWeb: {
+    minHeight: 200,
   },
   onboardingTopAreaKeyboard: {
     minHeight: 74,
@@ -632,6 +677,21 @@ const styles = StyleSheet.create({
   logoWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
+    paddingHorizontal: 16,
+  },
+  wordmarkWrap: {
+    width: '100%',
+    maxWidth: 300,
+    aspectRatio: 300 / 110,
+    alignSelf: 'center',
+  },
+  brandTagline: {
+    marginTop: -8,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    fontWeight: '500',
+    color: Latte.subtext0,
   },
   topMenuOnKeyboard: {
     position: 'absolute',
@@ -645,16 +705,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Latte.text,
     letterSpacing: 0.6,
+    fontFamily: Fonts.serif,
   },
   topMenuSubtitle: {
     marginTop: 2,
     fontSize: 13,
     color: Latte.subtext0,
+    fontFamily: Fonts.sans,
   },
   onboardingBottomArea: {
     flex: 1,
     justifyContent: 'flex-end',
     paddingBottom: 18,
+  },
+  onboardingBottomAreaWeb: {
+    flexGrow: 0,
+    flexShrink: 0,
+    justifyContent: 'center',
+    paddingBottom: 28,
   },
   onboardingBottomAreaKeyboard: {
     justifyContent: 'flex-start',
@@ -662,11 +730,22 @@ const styles = StyleSheet.create({
   },
   onboardingWrap: {
     margin: 20,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     backgroundColor: Latte.mantle,
     borderWidth: 1,
     borderColor: Latte.surface0,
     borderRadius: 20,
     padding: 20,
+  },
+  onboardingWrapWeb: {
+    backgroundColor: 'rgba(255, 255, 255, 0.86)',
+    borderColor: 'rgba(204, 208, 218, 0.9)',
+    shadowColor: Latte.text,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
   },
   onboardingWrapKeyboard: {
     marginTop: 8,
@@ -676,11 +755,18 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
     color: Latte.text,
+    fontFamily: Fonts.serif,
+  },
+  onboardingTitleWeb: {
+    fontSize: 30,
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
   onboardingSubtitle: {
     marginTop: 6,
     fontSize: 14,
     color: Latte.subtext0,
+    fontFamily: Fonts.sans,
   },
   label: {
     marginTop: 14,
@@ -690,6 +776,7 @@ const styles = StyleSheet.create({
     color: Latte.subtext0,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    fontFamily: Fonts.sans,
   },
   input: {
     backgroundColor: '#ffffff',
@@ -700,6 +787,7 @@ const styles = StyleSheet.create({
     color: Latte.text,
     borderWidth: 1,
     borderColor: Latte.surface1,
+    fontFamily: Fonts.sans,
   },
   advancedFieldsWrap: {
     overflow: 'hidden',
@@ -718,6 +806,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
+  onboardingButtonWeb: {
+    paddingVertical: 14,
+    borderRadius: 14,
+    shadowColor: Latte.mauve,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+  },
   onboardingButtonPressed: {
     opacity: 0.85,
   },
@@ -725,22 +821,40 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '700',
     fontSize: 15,
+    fontFamily: Fonts.sans,
   },
   tripTitle: {
     fontSize: 22,
     fontWeight: '700',
     color: Latte.text,
+    fontFamily: Fonts.serif,
+  },
+  tripTitleWeb: {
+    fontSize: 36,
+    letterSpacing: -0.6,
   },
   tripMeta: {
     fontSize: 13,
     color: Latte.subtext0,
     marginTop: 2,
+    fontFamily: Fonts.sans,
+  },
+  tripMetaWeb: {
+    fontSize: 15,
+    marginTop: 4,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     paddingTop: 4,
+    ...(isWeb
+      ? {
+          paddingHorizontal: 40,
+          paddingTop: 12,
+          maxWidth: 920,
+        }
+      : null),
   },
   emptyState: {
     flex: 1,
@@ -774,6 +888,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 6,
+  },
+  fabWeb: {
+    right: 36,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
   },
   fabPressed: {
     opacity: 0.85,
