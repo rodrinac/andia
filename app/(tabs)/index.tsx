@@ -38,6 +38,14 @@ function getDaysBetween(start: string, end: string): string[] {
   return days;
 }
 
+function OnboardingGlow() {
+  return (
+    <View pointerEvents="none" testID="onboarding-glow-clip" style={styles.onboardingGlowClip}>
+      <View testID="onboarding-glow" style={styles.onboardingGlow} />
+    </View>
+  );
+}
+
 function AndiaWordmark() {
   return (
     <View testID="andia-wordmark" style={[styles.wordmarkWrap, isWeb && styles.wordmarkWrapWeb]}>
@@ -255,7 +263,7 @@ export default function TimelineScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={insets.top}
       >
-        {isWeb ? <View pointerEvents="none" style={styles.onboardingGlow} /> : null}
+        {isWeb ? <OnboardingGlow /> : null}
         <View
           style={[
             styles.onboardingFrame,
@@ -658,15 +666,22 @@ const styles = StyleSheet.create({
   onboardingFrameKeyboard: {
     justifyContent: 'flex-start',
   },
-  onboardingGlow: {
+  // Bounded radial wash. The peach fades out inside this box, and the clip
+  // keeps the layer inside the content column beside the sidebar.
+  onboardingGlowClip: {
     position: 'absolute',
-    top: -40,
-    left: -20,
-    right: -20,
-    height: 280,
-    borderRadius: 180,
-    backgroundColor: Latte.peach,
-    opacity: 0.12,
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 440,
+    overflow: 'hidden',
+    alignItems: 'center',
+  },
+  onboardingGlow: {
+    width: 440,
+    maxWidth: '100%',
+    aspectRatio: 1,
+    backgroundImage: `radial-gradient(circle closest-side at 50% 50%, ${Latte.peach}52 0%, ${Latte.peach}24 42%, ${Latte.peach}00 86%)`,
   },
   onboardingTopArea: {
     minHeight: 170,

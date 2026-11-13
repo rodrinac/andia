@@ -40,6 +40,73 @@ test('keeps the wordmark and tagline above the onboarding card', async ({ page }
   }
 });
 
+test('keeps the onboarding glow soft and inside the content column', async ({ page }) => {
+  for (const width of [375, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+
+    const glow = page.getByTestId('onboarding-glow');
+    const clip = page.getByTestId('onboarding-glow-clip');
+    const sidebar = page.getByRole('tablist');
+
+    await expect(glow).toBeVisible();
+    await expect(clip).toBeVisible();
+    await expect(sidebar).toBeVisible();
+
+    const glowBox = await glow.boundingBox();
+    const clipBox = await clip.boundingBox();
+    const sidebarBox = await sidebar.boundingBox();
+
+    expect(glowBox, `glow box at ${width}px`).not.toBeNull();
+    expect(clipBox, `glow clip box at ${width}px`).not.toBeNull();
+    expect(sidebarBox, `sidebar box at ${width}px`).not.toBeNull();
+    if (!glowBox || !clipBox || !sidebarBox) continue;
+
+    const contentLeft = sidebarBox.x + sidebarBox.width;
+    expect(clipBox.x, `clip stays right of the sidebar at ${width}px`).toBeGreaterThanOrEqual(
+      contentLeft - 1,
+    );
+    expect(glowBox.x, `glow stays right of the sidebar at ${width}px`).toBeGreaterThanOrEqual(
+      contentLeft - 1,
+    );
+    expect(
+      glowBox.x + glowBox.width,
+      `glow stays inside the viewport at ${width}px`,
+    ).toBeLessThanOrEqual(width + 1);
+    expect(glowBox.height, `glow has height at ${width}px`).toBeGreaterThan(160);
+    expect(glowBox.width / glowBox.height, `glow is not a wide band at ${width}px`).toBeLessThan(
+      1.2,
+    );
+
+    if (width >= 1280) {
+      expect(glowBox.width, `glow stays compact on wide screens at ${width}px`).toBeLessThan(
+        width * 0.4,
+      );
+    }
+
+    const paint = await glow.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        backgroundColor: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+        borderRadius: style.borderTopLeftRadius,
+        opacity: style.opacity,
+      };
+    });
+    const clipOverflow = await clip.evaluate((el) => getComputedStyle(el).overflowX);
+
+    expect(paint.backgroundImage, `radial wash at ${width}px`).toContain('radial-gradient');
+    expect(paint.backgroundImage, `peach stops at ${width}px`).toContain('254, 100, 11');
+    expect(paint.backgroundImage, `fade to clear at ${width}px`).toMatch(/,\s*0\)/);
+    expect(paint.backgroundColor, `no solid peach fill at ${width}px`).toMatch(
+      /rgba?\(0,\s*0,\s*0,\s*0\)|transparent/,
+    );
+    expect(paint.borderRadius, `no pill radius at ${width}px`).toBe('0px');
+    expect(paint.opacity, `glow is not a flat tint at ${width}px`).toBe('1');
+    expect(clipOverflow, `clip hides overflow at ${width}px`).toBe('hidden');
+  }
+});
+
 test('create trip and verify trip state persists', async ({ page }) => {
   await page.goto('/');
   await page.getByPlaceholder('Rome').fill('Rome');
