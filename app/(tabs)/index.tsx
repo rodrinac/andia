@@ -21,7 +21,7 @@ import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-na
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Fonts, Latte } from '@/constants/theme';
-import { generateId, useTripStore } from '@/store/trip-store';
+import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
 
@@ -134,7 +134,7 @@ export default function TimelineScreen() {
 
   const totalStops = activeTripPlaces.length;
   const dayCount = sections.length;
-  const shouldShowOnboarding = loaded && trips.length === 0;
+  const shouldShowOnboarding = useIsOnboarding();
   const hasTripPlace = tripPlace.trim().length > 0;
   const [advancedFieldsAnimation] = useState(() => new Animated.Value(0));
   const [logoFadeAnimation] = useState(() => new Animated.Value(1));

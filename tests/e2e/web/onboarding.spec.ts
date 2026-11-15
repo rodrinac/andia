@@ -121,6 +121,41 @@ test('create trip and verify trip state persists', async ({ page }) => {
   await expect(page.getByText('Create Trip', { exact: true })).toHaveCount(0);
 });
 
+test('keeps map and album locked until the first trip exists', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Where do You Wanna Go?').first()).toBeVisible();
+
+  const timeline = page.getByRole('tab', { name: 'Timeline' });
+  const map = page.getByRole('tab', { name: 'Map' });
+  const album = page.getByRole('tab', { name: 'Album' });
+
+  await expect(timeline).toBeEnabled();
+  await expect(map).toBeDisabled();
+  await expect(album).toBeDisabled();
+  await expect(map).toHaveAttribute('aria-disabled', 'true');
+  await expect(album).toHaveAttribute('aria-disabled', 'true');
+
+  await map.click({ force: true });
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Where do You Wanna Go?').first()).toBeVisible();
+
+  await album.click({ force: true });
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.getByPlaceholder('Rome').fill('Rome');
+  await page.getByText('Create Trip', { exact: true }).click();
+  await expect(page.getByTestId('add-stop-fab')).toBeVisible();
+
+  await expect(map).toBeEnabled();
+  await expect(album).toBeEnabled();
+  await expect(map).not.toHaveAttribute('aria-disabled');
+  await expect(album).not.toHaveAttribute('aria-disabled');
+
+  await map.click();
+  await expect(page).toHaveURL(/\/map$/);
+  await expect(page.getByText('Coming in the next milestone ✨')).toBeVisible();
+});
+
 test('can navigate to map and album tabs after trip creation', async ({ page }) => {
   await page.goto('/');
   await page.getByPlaceholder('Rome').fill('Rome');

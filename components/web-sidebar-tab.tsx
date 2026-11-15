@@ -11,25 +11,41 @@ export type WebSidebarTabProps = {
   icon: IconName;
   label: string;
   isFocused?: boolean;
+  disabled?: boolean;
   onPress?: TabTriggerSlotProps['onPress'];
   onLongPress?: TabTriggerSlotProps['onLongPress'];
 };
 
-export function WebSidebarTab({ icon, label, isFocused, onPress, onLongPress }: WebSidebarTabProps) {
-  const color = isFocused ? Latte.mauve : Latte.overlay1;
+export function WebSidebarTab({
+  icon,
+  label,
+  isFocused,
+  disabled = false,
+  onPress,
+  onLongPress,
+}: WebSidebarTabProps) {
+  const selected = !!isFocused;
+  const color = selected && !disabled ? Latte.mauve : Latte.overlay1;
 
   return (
     <Pressable
+      disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="tab"
-      accessibilityState={{ selected: !!isFocused }}
-      style={[styles.tab, isFocused && styles.tabFocused]}
+      accessibilityState={{ selected, disabled }}
+      style={[
+        styles.tab,
+        selected && !disabled && styles.tabFocused,
+        disabled && styles.tabDisabled,
+      ]}
     >
-      <View style={[styles.iconWell, isFocused && styles.iconWellFocused]}>
+      <View style={[styles.iconWell, selected && !disabled && styles.iconWellFocused]}>
         <MaterialIcons name={icon} size={22} color={color} />
       </View>
-      <Text style={[styles.label, { color }, isFocused && styles.labelFocused]}>{label}</Text>
+      <Text style={[styles.label, { color }, selected && !disabled && styles.labelFocused]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -65,5 +81,9 @@ const styles = StyleSheet.create({
   },
   labelFocused: {
     fontWeight: '700',
+  },
+  tabDisabled: {
+    opacity: 0.72,
+    pointerEvents: 'auto',
   },
 });

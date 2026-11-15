@@ -177,6 +177,12 @@ export function useTripStore() {
   return useContext(TripContext);
 }
 
+/** True once storage has loaded and the traveler has not created a trip yet. */
+export function useIsOnboarding() {
+  const { state, loaded } = useTripStore();
+  return loaded && state.trips.length === 0;
+}
+
 export function generateId() {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 }
