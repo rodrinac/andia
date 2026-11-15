@@ -3,12 +3,17 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { WebSidebarTab } from '@/components/web-sidebar-tab';
 import { Fonts, Latte } from '@/constants/theme';
+import { useIsOnboarding } from '@/store/trip-store';
 
 /**
  * Desktop web shell: CinemaClub-style left rail + full-bleed content.
  * Native keeps the bottom tab bar via `_layout.tsx`.
+ * During onboarding the rail stays put (it is the page chrome) and Map/Album
+ * are disabled until the first trip exists.
  */
 export default function WebTabLayout() {
+  const isOnboarding = useIsOnboarding();
+
   return (
     <Tabs style={styles.root}>
       <View style={styles.shell}>
@@ -25,10 +30,10 @@ export default function WebTabLayout() {
               <WebSidebarTab icon="event" label="Timeline" />
             </TabTrigger>
             <TabTrigger name="map" asChild>
-              <WebSidebarTab icon="map" label="Map" />
+              <WebSidebarTab icon="map" label="Map" disabled={isOnboarding} />
             </TabTrigger>
             <TabTrigger name="album" asChild>
-              <WebSidebarTab icon="photo-library" label="Album" />
+              <WebSidebarTab icon="photo-library" label="Album" disabled={isOnboarding} />
             </TabTrigger>
           </View>
         </View>
