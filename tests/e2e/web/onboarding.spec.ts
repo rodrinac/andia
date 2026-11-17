@@ -172,9 +172,10 @@ test('can navigate to map and album tabs after trip creation', async ({ page }) 
 });
 
 test('shows new stops on the trip calendar date in Rome', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-04-15T10:00:00+02:00') });
+  await page.clock.resume();
   await page.goto('/');
   await page.getByPlaceholder('Rome').fill('Rome');
-  await page.getByPlaceholder('now').fill('2027-04-15');
   await page.getByText('Create Trip', { exact: true }).click();
   await page.getByTestId('add-stop-fab').click();
   await page.getByTestId('place-name-input').fill('Colosseum');
@@ -182,4 +183,33 @@ test('shows new stops on the trip calendar date in Rome', async ({ page }) => {
 
   await expect(page.getByText('Colosseum', { exact: true })).toBeVisible();
   await expect(page.getByText('Thursday, Apr 15')).toBeVisible();
+});
+
+test('creates a trip from a picked period and emoji, titled by the place', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-04-15T10:00:00+02:00') });
+  await page.clock.resume();
+  await page.goto('/');
+  await page.getByPlaceholder('Rome').fill('Rome');
+
+  await expect(page.getByTestId('onboarding-dates-field')).toContainText('Thu, Apr 15');
+  await page.getByTestId('onboarding-dates-field').click();
+  await page.getByTestId('calendar-day-2027-04-15').click();
+  await page.getByTestId('calendar-day-2027-04-18').click();
+  await page.getByTestId('calendar-done').click();
+  await expect(page.getByTestId('onboarding-dates-field')).toContainText(
+    'Thu, Apr 15 – Sun, Apr 18',
+  );
+
+  await page.getByTestId('onboarding-emoji-field').click();
+  await expect(page.getByTestId('emoji-picker')).toBeVisible();
+  await page.getByTestId('emoji-option-🍕').click();
+  await expect(page.getByTestId('emoji-picker')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-emoji-field')).toHaveText('🍕');
+
+  await page.getByText('Create Trip', { exact: true }).click();
+  await expect(page.getByTestId('add-stop-fab')).toBeVisible();
+  await expect(page.getByText('Rome', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('🍕 Rome')).toHaveCount(0);
+  await expect(page.getByText('🍕', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Rome · 4 days · 0 stops/)).toBeVisible();
 });
