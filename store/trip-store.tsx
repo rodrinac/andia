@@ -79,6 +79,13 @@ function isTrip(value: unknown): value is Trip {
   );
 }
 
+/** Older builds saved titles as "<emoji> <place>"; the emoji now lives only in `trip.emoji`. */
+function withoutEmojiPrefix(trip: Trip): Trip {
+  if (!trip.emoji || !trip.title.startsWith(trip.emoji)) return trip;
+  const title = trip.title.slice(trip.emoji.length).trim();
+  return title ? { ...trip, title } : trip;
+}
+
 function normalizeLoadedState(raw: unknown): TripState | null {
   if (!raw || typeof raw !== 'object') return null;
   const parsed = raw as {
@@ -93,7 +100,7 @@ function normalizeLoadedState(raw: unknown): TripState | null {
   // Legacy shape migration: { trip, places }
   if (isTrip(parsed.trip)) {
     return {
-      trips: [parsed.trip],
+      trips: [withoutEmojiPrefix(parsed.trip)],
       activeTripId: parsed.trip.id,
       places: parsed.places as PlacePin[],
     };
@@ -101,7 +108,7 @@ function normalizeLoadedState(raw: unknown): TripState | null {
 
   // Current shape: { trips, activeTripId, places }
   if (Array.isArray(parsed.trips) && parsed.trips.every(isTrip)) {
-    const trips = parsed.trips;
+    const trips = parsed.trips.map(withoutEmojiPrefix);
     const activeTripId =
       typeof parsed.activeTripId === 'string' &&
       trips.some((trip) => trip.id === parsed.activeTripId)

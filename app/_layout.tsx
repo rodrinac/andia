@@ -37,6 +37,14 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="edit-trip"
+            options={{
+              presentation: 'modal',
+              title: 'Edit Trip',
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
             name="place/[id]"
             options={{
               headerShown: false,

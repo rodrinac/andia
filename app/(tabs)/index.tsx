@@ -18,25 +18,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
+import { DateRangeField } from '@/components/date-range-field';
+import { EmojiPickerField } from '@/components/emoji-picker-field';
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Fonts, Latte } from '@/constants/theme';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { getDaysBetween, todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
-
-function getDaysBetween(start: string, end: string): string[] {
-  const days: string[] = [];
-  const d = new Date(start + 'T00:00:00Z');
-  const endDate = new Date(end + 'T00:00:00Z');
-  while (d <= endDate) {
-    days.push(d.toISOString().split('T')[0]);
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return days;
-}
 
 function OnboardingGlow() {
   return (
@@ -92,7 +84,8 @@ export default function TimelineScreen() {
   const insets = useSafeAreaInsets();
   const { trips, activeTripId, places } = state;
   const [tripPlace, setTripPlace] = useState('');
-  const [tripWhen, setTripWhen] = useState('now');
+  const [tripStart, setTripStart] = useState(() => todayIsoDate());
+  const [tripEnd, setTripEnd] = useState(() => todayIsoDate());
   const [tripEmoji, setTripEmoji] = useState('');
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
 
@@ -183,29 +176,6 @@ export default function TimelineScreen() {
     ]).start();
   }, [isKeyboardVisible, logoFadeAnimation, topMenuFadeAnimation]);
 
-  function getTodayIsoDate() {
-    return new Date().toISOString().split('T')[0];
-  }
-
-  function normalizeStartDate(whenInput: string) {
-    const value = whenInput.trim();
-    if (!value || value.toLowerCase() === 'now') {
-      return getTodayIsoDate();
-    }
-
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(value)) {
-      return null;
-    }
-
-    const parsedDate = new Date(value + 'T00:00:00');
-    if (Number.isNaN(parsedDate.getTime())) {
-      return null;
-    }
-
-    return value;
-  }
-
   function handleCreateFirstTrip() {
     const destination = tripPlace.trim();
     if (!destination) {
@@ -213,21 +183,13 @@ export default function TimelineScreen() {
       return;
     }
 
-    const startDate = normalizeStartDate(tripWhen);
-    if (!startDate) {
-      Alert.alert('Trip setup', 'When should be "now" or YYYY-MM-DD.');
-      return;
-    }
-
-    const emoji = tripEmoji.trim();
-    const title = `${emoji} ${destination}`.trim();
-
+    // The place is the trip's title; the emoji is stored on its own and shown beside it.
     const trip = {
       id: generateId(),
-      title,
-      emoji: emoji || undefined,
-      startDate,
-      endDate: startDate,
+      title: destination,
+      emoji: tripEmoji || undefined,
+      startDate: tripStart,
+      endDate: tripEnd,
       destinations: [destination],
     };
 
@@ -246,7 +208,8 @@ export default function TimelineScreen() {
       () => {
         dispatch({ type: 'CLEAR_ALL_DATA' });
         setTripPlace('');
-        setTripWhen('now');
+        setTripStart(todayIsoDate());
+        setTripEnd(todayIsoDate());
         setTripEmoji('');
         setShowTripSwitcher(false);
       },
@@ -365,25 +328,26 @@ export default function TimelineScreen() {
                 ]}
               >
                 <View style={styles.rowFields}>
-                  <View style={styles.rowFieldCol}>
-                    <Text style={styles.label}>When</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={tripWhen}
-                      onChangeText={setTripWhen}
-                      placeholder="now"
-                      placeholderTextColor={Latte.overlay0}
+                  <View style={styles.emojiFieldCol}>
+                    <Text style={styles.label}>Emoji</Text>
+                    <EmojiPickerField
+                      testID="onboarding-emoji-field"
+                      value={tripEmoji}
+                      onChange={setTripEmoji}
+                      placeholder="🇮🇹"
                     />
                   </View>
 
                   <View style={styles.rowFieldCol}>
-                    <Text style={styles.label}>Emoji</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={tripEmoji}
-                      onChangeText={setTripEmoji}
-                      placeholder="🇮🇹"
-                      placeholderTextColor={Latte.overlay0}
+                    <Text style={styles.label}>When</Text>
+                    <DateRangeField
+                      testID="onboarding-dates-field"
+                      startDate={tripStart}
+                      endDate={tripEnd}
+                      onChange={(start, end) => {
+                        setTripStart(start);
+                        setTripEnd(end);
+                      }}
                     />
                   </View>
                 </View>
@@ -426,12 +390,30 @@ export default function TimelineScreen() {
         <View style={styles.headerText}>
           <Text style={[styles.tripTitle, isWeb && styles.tripTitleWeb]}>{activeTrip.title}</Text>
           <Text style={[styles.tripMeta, isWeb && styles.tripMetaWeb]}>
-            {activeTrip.destinations.join(' · ')} · {dayCount} days · {totalStops} stop
+            {activeTrip.destinations.join(' · ')} · {dayCount} {dayCount === 1 ? 'day' : 'days'} ·{' '}
+            {totalStops} stop
             {totalStops !== 1 ? 's' : ''}
           </Text>
         </View>
         <View style={styles.headerActions}>
           <Pressable
+            testID="edit-trip-button"
+            accessibilityRole="button"
+            accessibilityLabel="Edit trip"
+            style={({ pressed }) => [
+              styles.switcherButton,
+              pressed && styles.switcherButtonPressed,
+            ]}
+            onPress={() => {
+              setShowTripSwitcher(false);
+              router.push('/edit-trip');
+            }}
+          >
+            <MaterialIcons name="edit" size={18} color={Latte.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch trip"
             style={({ pressed }) => [
               styles.switcherButton,
               pressed && styles.switcherButtonPressed,
@@ -572,6 +554,8 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     marginLeft: 8,
+    flexDirection: 'row',
+    gap: 8,
   },
   switcherButton: {
     width: 36,
@@ -832,6 +816,9 @@ const styles = StyleSheet.create({
   },
   rowFieldCol: {
     flex: 1,
+  },
+  emojiFieldCol: {
+    width: 76,
   },
   onboardingButton: {
     marginTop: 20,
