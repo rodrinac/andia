@@ -37,6 +37,8 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # Includes tests/e2e/web/onboarding.visual.spec.ts. Baselines are committed;
+      # this job compares screenshots and does not pass --update-snapshots.
       - name: Run Playwright tests
         run: npx playwright test
 
@@ -46,4 +48,12 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report
+          if-no-files-found: ignore
+
+      - name: Upload Playwright snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results
           if-no-files-found: ignore
