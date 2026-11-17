@@ -64,6 +64,14 @@ npm run test:e2e:web
 
 Playwright starts Expo web server automatically from `playwright.config.ts`.
 
+Onboarding layout screenshots (desktop 1440×900 and mobile 375×812) live next to `tests/e2e/web/onboarding.visual.spec.ts`. CI compares the page against those committed baselines. After an intentional layout change, review the diff and refresh the baselines:
+
+```bash
+npm run test:e2e:web -- --update-snapshots
+```
+
+Commit the updated PNG files with the layout change. The web workflow (`.github/workflows/e2e-web-playwright.yml`) runs the full Playwright suite, including these screenshots, and does not regenerate them.
+
 ### Local: Maestro (Android)
 
 Prerequisites:
