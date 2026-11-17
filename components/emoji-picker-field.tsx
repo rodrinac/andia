@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Fonts, Latte } from '@/constants/theme';
+import { firstGrapheme } from '@/utils/grapheme';
 
 const EMOJI_GROUPS: { title: string; emojis: string[] }[] = [
   {
@@ -61,11 +62,6 @@ const EMOJI_GROUPS: { title: string; emojis: string[] }[] = [
   },
 ];
 
-/** Keeps a pasted emoji (flags and ZWJ sequences included) without letting a paragraph in. */
-function trimCustomEmoji(text: string) {
-  return Array.from(text.trim()).slice(0, 8).join('');
-}
-
 export interface EmojiPickerFieldProps {
   value: string;
   onChange: (emoji: string) => void;
@@ -88,7 +84,7 @@ export function EmojiPickerField({
   }
 
   function applyCustom() {
-    const emoji = trimCustomEmoji(custom);
+    const emoji = firstGrapheme(custom);
     if (emoji) pick(emoji);
   }
 

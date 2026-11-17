@@ -98,6 +98,8 @@ export function DateRangeField({
   }
 
   function handleDone() {
+    // Only a finished range can be confirmed; mid-selection the end day hasn't been chosen yet.
+    if (pickingEnd) return;
     onChange(draftStart, draftEnd);
     setOpen(false);
   }
@@ -137,6 +139,11 @@ export function DateRangeField({
               {formatTripRange(draftStart, draftEnd)} ·{' '}
               {daysLabel(countTripDays(draftStart, draftEnd))}
             </Text>
+            {pickingEnd ? (
+              <Text testID="date-range-hint" style={styles.hint}>
+                Tap the same day again for a one-day trip.
+              </Text>
+            ) : null}
 
             <View style={styles.monthRow}>
               <Pressable
@@ -218,7 +225,13 @@ export function DateRangeField({
               <Pressable
                 testID="calendar-done"
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+                accessibilityState={{ disabled: pickingEnd }}
+                disabled={pickingEnd}
+                style={({ pressed }) => [
+                  styles.doneButton,
+                  pickingEnd && styles.doneButtonDisabled,
+                  pressed && styles.pressed,
+                ]}
                 onPress={handleDone}
               >
                 <Text style={styles.doneText}>Done</Text>
@@ -382,6 +395,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 10,
+  },
+  doneButtonDisabled: {
+    backgroundColor: Latte.surface2,
+  },
+  hint: {
+    marginTop: 4,
+    fontSize: 12,
+    color: Latte.overlay1,
+    fontFamily: Fonts.sans,
   },
   doneText: {
     color: Latte.white,

@@ -87,6 +87,39 @@ test('restarts the range when the second tap is before the first', async ({ page
   await expect(page.getByTestId('trip-dates-field')).toContainText('Sat, Apr 10');
 });
 
+test('keeps Done disabled until the range has an end day', async ({ page }) => {
+  await createTrip(page, 'Rome', '2027-04-10');
+  await openEditTrip(page);
+
+  await page.getByTestId('trip-dates-field').click();
+  await expect(page.getByTestId('calendar-done')).toBeEnabled();
+  await page.getByTestId('calendar-day-2027-04-12').click();
+  await expect(page.getByTestId('calendar-done')).toBeDisabled();
+  await expect(page.getByTestId('date-range-hint')).toBeVisible();
+
+  await page.getByTestId('calendar-day-2027-04-12').click();
+  await expect(page.getByTestId('calendar-done')).toBeEnabled();
+  await expect(page.getByTestId('date-range-hint')).toHaveCount(0);
+  await expect(page.getByTestId('date-range-summary')).toHaveText('Mon, Apr 12 · 1 day');
+  await page.getByTestId('calendar-done').click();
+  await expect(page.getByTestId('trip-dates-field')).toContainText('Mon, Apr 12');
+});
+
+test('keeps a pasted multi-part emoji whole', async ({ page }) => {
+  await createTrip(page, 'Rome', '2027-04-10');
+  await openEditTrip(page);
+
+  await page.getByTestId('trip-emoji-field').click();
+  await page.getByTestId('emoji-custom-input').fill('👨‍👩‍👧‍👦 family trip');
+  await page.getByTestId('emoji-custom-use').click();
+  await expect(page.getByTestId('trip-emoji-field')).toHaveText('👨‍👩‍👧‍👦');
+
+  await page.getByTestId('trip-emoji-field').click();
+  await page.getByTestId('emoji-custom-input').fill('👍🏽👍');
+  await page.getByTestId('emoji-custom-use').click();
+  await expect(page.getByTestId('trip-emoji-field')).toHaveText('👍🏽');
+});
+
 test('requires a title', async ({ page }) => {
   await createTrip(page, 'Rome', '2027-04-10');
   await openEditTrip(page);

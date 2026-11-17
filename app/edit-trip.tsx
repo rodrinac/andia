@@ -29,45 +29,59 @@ function addDestination(list: string[], value: string): string[] {
   return exists ? list : [...list, destination];
 }
 
-export default function EditTripScreen() {
+function useCloseScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { state, dispatch, loaded } = useTripStore();
-  const trip = state.trips.find((item) => item.id === state.activeTripId);
-
-  const [title, setTitle] = useState('');
-  const [emoji, setEmoji] = useState('');
-  const [destinations, setDestinations] = useState<string[]>([]);
-  const [destinationDraft, setDestinationDraft] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  // The store hydrates asynchronously, so the trip may only appear after the first render.
-  const [syncedTrip, setSyncedTrip] = useState<Trip>();
-  if (trip && !syncedTrip) {
-    setSyncedTrip(trip);
-    setTitle(trip.title);
-    setEmoji(trip.emoji ?? '');
-    setDestinations(trip.destinations);
-    setStartDate(trip.startDate);
-    setEndDate(trip.endDate);
-  }
-
-  const datesValid = isIsoDate(startDate) && isIsoDate(endDate) && endDate >= startDate;
-  const stopsOutsideRange = datesValid
-    ? state.places.filter(
-        (place) => place.tripId === trip?.id && (place.date < startDate || place.date > endDate),
-      ).length
-    : 0;
-
-  function close() {
+  return () => {
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/');
     }
+  };
+}
+
+export default function EditTripScreen() {
+  const insets = useSafeAreaInsets();
+  const { state, loaded } = useTripStore();
+  const close = useCloseScreen();
+  const trip = state.trips.find((item) => item.id === state.activeTripId);
+
+  if (!loaded) return null;
+
+  if (!trip) {
+    return (
+      <View style={[styles.screen, styles.missing, { paddingTop: insets.top }]}>
+        <Text style={styles.missingText}>No active trip to edit.</Text>
+        <Pressable onPress={close} hitSlop={12}>
+          <Text style={styles.saveText}>Back to timeline</Text>
+        </Pressable>
+      </View>
+    );
   }
+
+  // Keyed by trip id: the form only mounts once the store has hydrated, and switching the
+  // active trip remounts it with that trip's values instead of keeping stale edits.
+  return <EditTripForm key={trip.id} trip={trip} onClose={close} />;
+}
+
+function EditTripForm({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { state, dispatch } = useTripStore();
+
+  const [title, setTitle] = useState(trip.title);
+  const [emoji, setEmoji] = useState(trip.emoji ?? '');
+  const [destinations, setDestinations] = useState(trip.destinations);
+  const [destinationDraft, setDestinationDraft] = useState('');
+  const [startDate, setStartDate] = useState(trip.startDate);
+  const [endDate, setEndDate] = useState(trip.endDate);
+  const [error, setError] = useState<string | null>(null);
+
+  const datesValid = isIsoDate(startDate) && isIsoDate(endDate) && endDate >= startDate;
+  const stopsOutsideRange = datesValid
+    ? state.places.filter(
+        (place) => place.tripId === trip.id && (place.date < startDate || place.date > endDate),
+      ).length
+    : 0;
 
   function handleAddDestination() {
     setDestinations((current) => addDestination(current, destinationDraft));
@@ -75,8 +89,6 @@ export default function EditTripScreen() {
   }
 
   function handleSave() {
-    if (!trip) return;
-
     const nextTitle = title.trim();
     if (!nextTitle) {
       setError('Give this trip a name first.');
@@ -110,20 +122,7 @@ export default function EditTripScreen() {
         endDate,
       },
     });
-    close();
-  }
-
-  if (!loaded) return null;
-
-  if (!trip) {
-    return (
-      <View style={[styles.screen, styles.missing, { paddingTop: insets.top }]}>
-        <Text style={styles.missingText}>No active trip to edit.</Text>
-        <Pressable onPress={close} hitSlop={12}>
-          <Text style={styles.saveText}>Back to timeline</Text>
-        </Pressable>
-      </View>
-    );
+    onClose();
   }
 
   return (
@@ -132,7 +131,7 @@ export default function EditTripScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={close} hitSlop={12} accessibilityRole="button">
+        <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
         <Text style={styles.topBarTitle}>Edit Trip</Text>
