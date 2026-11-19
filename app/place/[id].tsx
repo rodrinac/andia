@@ -59,17 +59,33 @@ export default function PlaceDetailScreen() {
     <View style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: insets.top }]}>
       {/* Top bar */}
       <View style={[styles.topBar, isWeb && styles.topBarWeb]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
+        <Pressable
+          testID="place-back-button"
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => router.back()}
+          hitSlop={12}
+          style={styles.backBtn}
+        >
           <MaterialIcons name="arrow-back" size={22} color={Latte.text} />
         </Pressable>
         <View style={styles.topBarActions}>
           <Pressable
+            testID="edit-place-button"
+            accessibilityRole="button"
+            accessibilityLabel="Edit stop"
             onPress={() => router.push({ pathname: '/modal', params: { placeId: place.id } })}
             hitSlop={12}
           >
             <MaterialIcons name="edit" size={20} color={Latte.text} />
           </Pressable>
-          <Pressable onPress={handleDelete} hitSlop={12}>
+          <Pressable
+            testID="delete-place-button"
+            accessibilityRole="button"
+            accessibilityLabel="Delete stop"
+            onPress={handleDelete}
+            hitSlop={12}
+          >
             <MaterialIcons name="delete" size={20} color={Latte.red} />
           </Pressable>
         </View>
@@ -84,7 +100,9 @@ export default function PlaceDetailScreen() {
         <View style={styles.body}>
           <CategoryBadge category={place.category} size="md" />
 
-          <Text style={[styles.title, isWeb && styles.titleWeb]}>{place.title}</Text>
+          <Text testID="place-title" style={[styles.title, isWeb && styles.titleWeb]}>
+            {place.title}
+          </Text>
 
           {/* Date & time */}
           <View style={styles.infoRow}>
@@ -127,7 +145,9 @@ export default function PlaceDetailScreen() {
           {place.notes ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Notes</Text>
-              <Text style={styles.sectionBody}>{place.notes}</Text>
+              <Text testID="place-notes" style={styles.sectionBody}>
+                {place.notes}
+              </Text>
             </View>
           ) : null}
 
