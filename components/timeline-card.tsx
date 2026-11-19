@@ -32,6 +32,9 @@ export function TimelineCard({ place, isFirst, isLast, onPress }: TimelineCardPr
 
       {/* Card */}
       <Pressable
+        testID="timeline-place"
+        accessibilityRole="button"
+        accessibilityLabel={place.title}
         style={({ pressed }) => [
           styles.card,
           { backgroundColor: cardBackgroundColor, shadowColor: cardShadowColor },
