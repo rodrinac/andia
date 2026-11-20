@@ -12,7 +12,8 @@ export function confirmDestructive(
 ) {
   if (Platform.OS === 'web') {
     const ok =
-      typeof window !== 'undefined' && window.confirm([title, message].filter(Boolean).join('\n\n'));
+      typeof window !== 'undefined' &&
+      window.confirm([title, message].filter(Boolean).join('\n\n'));
     if (ok) onConfirm();
     return;
   }
