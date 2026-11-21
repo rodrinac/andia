@@ -1,11 +1,49 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Fonts, Latte } from '@/constants/theme';
+import { useTripStore } from '@/store/trip-store';
+import type { PlacePin } from '@/types/trip';
+import { findNextStop } from '@/utils/next-stop';
+import { todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
 
+function NextStopBanner({ place }: { place: PlacePin }) {
+  const router = useRouter();
+  const when = [place.startTime, place.city].filter(Boolean).join(' · ');
+
+  return (
+    <Pressable
+      testID="map-next-stop"
+      accessibilityRole="button"
+      accessibilityLabel={`Up next: ${place.title}`}
+      onPress={() => router.push(`/place/${place.id}`)}
+      style={({ pressed }) => [styles.nextCard, pressed && styles.nextCardPressed]}
+    >
+      <View style={styles.nextIcon}>
+        <MaterialIcons name="near-me" size={18} color={Latte.mauve} />
+      </View>
+      <View style={styles.nextCopy}>
+        <Text style={styles.nextKicker}>Up next</Text>
+        <Text style={styles.nextTitle} numberOfLines={1}>
+          {place.title}
+        </Text>
+        {when ? <Text style={styles.nextMeta}>{when}</Text> : null}
+      </View>
+      <MaterialIcons name="chevron-right" size={22} color={Latte.overlay1} />
+    </Pressable>
+  );
+}
+
 export default function MapScreen() {
+  const { state } = useTripStore();
+  const nextStop = findNextStop(
+    state.places.filter((place) => place.tripId === state.activeTripId),
+    todayIsoDate(),
+  );
+
   if (isWeb) {
     return (
       <View style={styles.webScreen}>
@@ -14,6 +52,7 @@ export default function MapScreen() {
           <Text style={styles.webSubtitle}>Pins, day filters, and next-stop focus</Text>
         </View>
         <View style={styles.webBody}>
+          {nextStop ? <NextStopBanner place={nextStop} /> : null}
           <View style={styles.webCard}>
             <View style={styles.webIconWrap}>
               <MaterialIcons name="map" size={36} color={Latte.sapphire} />
@@ -31,6 +70,7 @@ export default function MapScreen() {
 
   return (
     <View style={styles.container}>
+      {nextStop ? <NextStopBanner place={nextStop} /> : null}
       <View style={styles.iconWrap}>
         <MaterialIcons name="map" size={64} color={Latte.surface1} />
       </View>
@@ -124,5 +164,52 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: Latte.overlay1,
     textAlign: 'center',
+  },
+  nextCard: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: Latte.mauve,
+    backgroundColor: Latte.mauve + '10',
+  },
+  nextCardPressed: {
+    opacity: 0.88,
+  },
+  nextIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Latte.white,
+  },
+  nextCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  nextKicker: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: Latte.mauve,
+  },
+  nextTitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 16,
+    fontWeight: '700',
+    color: Latte.text,
+  },
+  nextMeta: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    color: Latte.subtext0,
   },
 });

@@ -24,8 +24,9 @@ import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Fonts, Latte } from '@/constants/theme';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
-import type { PlacePin } from '@/types/trip';
+import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { compareStops, findNextStop } from '@/utils/next-stop';
 import { getDaysBetween, todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
@@ -111,12 +112,8 @@ export default function TimelineScreen() {
         grouped[place.date].push(place);
       }
     }
-    // sort within each day
     for (const dayPlaces of Object.values(grouped)) {
-      dayPlaces.sort((a, b) => {
-        if (a.startTime && b.startTime) return a.startTime.localeCompare(b.startTime);
-        return a.sequenceOrder - b.sequenceOrder;
-      });
+      dayPlaces.sort(compareStops);
     }
     return days.map((date, i) => ({
       date,
@@ -125,6 +122,7 @@ export default function TimelineScreen() {
     }));
   }, [activeTrip, activeTripPlaces]);
 
+  const nextStopId = findNextStop(activeTripPlaces, todayIsoDate())?.id;
   const totalStops = activeTripPlaces.length;
   const dayCount = sections.length;
   const shouldShowOnboarding = useIsOnboarding();
@@ -199,6 +197,10 @@ export default function TimelineScreen() {
   function handleSelectTrip(tripId: string) {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId });
     setShowTripSwitcher(false);
+  }
+
+  function handleStatusChange(place: PlacePin, status: PlaceStatus) {
+    dispatch({ type: 'UPDATE_PLACE', place: { ...place, status } });
   }
 
   function handleClearTrips() {
@@ -492,7 +494,9 @@ export default function TimelineScreen() {
                   place={place}
                   isFirst={i === 0}
                   isLast={i === section.places.length - 1}
+                  isNext={place.id === nextStopId}
                   onPress={() => router.push(`/place/${place.id}`)}
+                  onStatusChange={(status) => handleStatusChange(place, status)}
                 />
               ))}
             </View>
