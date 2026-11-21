@@ -4,10 +4,13 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryBadge } from '@/components/category-badge';
+import { PlaceStatusActions } from '@/components/place-status-actions';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
-import { CATEGORY_CONFIG } from '@/types/trip';
+import { CATEGORY_CONFIG, type PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { findNextStop } from '@/utils/next-stop';
+import { todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
 
@@ -40,6 +43,17 @@ export default function PlaceDetailScreen() {
     day: 'numeric',
   });
 
+  const currentPlace = place;
+  const isNext =
+    findNextStop(
+      state.places.filter((stop) => stop.tripId === currentPlace.tripId),
+      todayIsoDate(),
+    )?.id === currentPlace.id;
+
+  function handleStatus(status: PlaceStatus) {
+    dispatch({ type: 'UPDATE_PLACE', place: { ...currentPlace, status } });
+  }
+
   function handleDelete() {
     const placeId = place!.id;
     const placeTitle = place!.title;
@@ -56,7 +70,10 @@ export default function PlaceDetailScreen() {
   }
 
   return (
-    <View style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: insets.top }]}>
+    <View
+      testID="place-screen"
+      style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: insets.top }]}
+    >
       {/* Top bar */}
       <View style={[styles.topBar, isWeb && styles.topBarWeb]}>
         <Pressable
@@ -126,20 +143,18 @@ export default function PlaceDetailScreen() {
             <Text style={styles.infoText}>{place.city}</Text>
           </View>
 
-          {/* Status */}
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.statusBadge,
-                place.status === 'visited' && styles.statusVisited,
-                place.status === 'skipped' && styles.statusSkipped,
-              ]}
-            >
-              <Text style={styles.statusText}>
-                {place.status.charAt(0).toUpperCase() + place.status.slice(1)}
-              </Text>
+          {isNext ? (
+            <View testID="next-stop-badge" style={styles.nextBadge}>
+              <MaterialIcons name="near-me" size={14} color={Latte.mauve} />
+              <Text style={styles.nextBadgeText}>Up next</Text>
             </View>
-          </View>
+          ) : null}
+
+          <PlaceStatusActions
+            status={place.status}
+            placeTitle={place.title}
+            onChange={handleStatus}
+          />
 
           {/* Sections */}
           {place.notes ? (
@@ -268,26 +283,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginHorizontal: 2,
   },
-  statusRow: {
-    marginTop: 4,
-  },
-  statusBadge: {
+  nextBadge: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
     paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: Latte.surface0,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: Latte.mauve + '18',
   },
-  statusVisited: {
-    backgroundColor: Latte.green + '20',
-  },
-  statusSkipped: {
-    backgroundColor: Latte.overlay0 + '20',
-  },
-  statusText: {
+  nextBadgeText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Latte.subtext0,
+    fontWeight: '700',
+    color: Latte.mauve,
   },
   section: {
     marginTop: 20,

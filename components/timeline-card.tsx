@@ -1,83 +1,145 @@
-import { CategoryBadge } from '@/components/category-badge';
-import { Colors, Latte } from '@/constants/theme';
-import { CATEGORY_CONFIG, type PlacePin } from '@/types/trip';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { PlaceStatusActions } from '@/components/place-status-actions';
+import { CategoryBadge } from '@/components/category-badge';
+import { Colors, Latte } from '@/constants/theme';
+import { CATEGORY_CONFIG, type PlacePin, type PlaceStatus } from '@/types/trip';
 
 interface TimelineCardProps {
   place: PlacePin;
   isFirst: boolean;
   isLast: boolean;
+  isNext: boolean;
   onPress: () => void;
+  onStatusChange: (status: PlaceStatus) => void;
 }
 
 const DEFAULT_CATEGORY_COLOR = Latte.overlay1;
 
-export function TimelineCard({ place, isFirst, isLast, onPress }: TimelineCardProps) {
+export function TimelineCard({
+  place,
+  isFirst,
+  isLast,
+  isNext,
+  onPress,
+  onStatusChange,
+}: TimelineCardProps) {
   const themeColors = Colors.light;
   const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? DEFAULT_CATEGORY_COLOR;
   const cardBackgroundColor = themeColors.card;
   const cardShadowColor = Latte.overlay2;
+  const isVisited = place.status === 'visited';
+  const isSkipped = place.status === 'skipped';
 
   return (
-    <View style={styles.row}>
+    <View testID="timeline-stop" style={styles.row}>
       {/* Timeline rail */}
       <View style={styles.rail}>
         {!isFirst && <View style={styles.lineTop} />}
         <View
-          style={[styles.dot, { backgroundColor: categoryColor, borderColor: cardBackgroundColor }]}
+          style={[
+            styles.dot,
+            { backgroundColor: categoryColor, borderColor: cardBackgroundColor },
+            isVisited && styles.dotVisited,
+            isSkipped && styles.dotSkipped,
+            isNext && styles.dotNext,
+          ]}
         />
         {!isLast && <View style={styles.lineBottom} />}
       </View>
 
-      {/* Card */}
-      <Pressable
-        testID="timeline-place"
-        accessibilityRole="button"
-        accessibilityLabel={place.title}
-        style={({ pressed }) => [
+      {/* Card. Status chips sit outside the opener so one tap does not navigate. */}
+      <View
+        style={[
           styles.card,
           { backgroundColor: cardBackgroundColor, shadowColor: cardShadowColor },
-          pressed && styles.cardPressed,
+          isVisited && styles.cardVisited,
+          isSkipped && styles.cardSkipped,
+          isNext && styles.cardNext,
         ]}
-        onPress={onPress}
       >
         <View style={[styles.categoryBar, { backgroundColor: categoryColor }]} />
 
-        <View style={styles.cardBody}>
-          <View style={styles.cardHeader}>
-            {place.startTime ? <Text style={styles.time}>{place.startTime}</Text> : null}
-            <CategoryBadge category={place.category} />
-          </View>
-
-          <Text style={styles.title} numberOfLines={1}>
-            {place.title}
-          </Text>
-
-          {place.notes ? (
-            <Text style={styles.notes} numberOfLines={2}>
-              {place.notes}
-            </Text>
-          ) : null}
-
-          {place.reservationInfo || place.city ? (
-            <View style={styles.meta}>
-              {place.reservationInfo ? (
-                <View style={styles.metaItem}>
-                  <MaterialIcons name="confirmation-number" size={12} color={Latte.teal} />
-                  <Text style={styles.metaText}>Ticket / Reservation</Text>
+        <View style={styles.cardMain}>
+          <Pressable
+            testID="timeline-place"
+            accessibilityRole="button"
+            accessibilityLabel={isNext ? `Up next: ${place.title}` : place.title}
+            style={({ pressed }) => [styles.cardBody, pressed && styles.cardPressed]}
+            onPress={onPress}
+          >
+            <View style={styles.cardHeader}>
+              {place.startTime ? <Text style={styles.time}>{place.startTime}</Text> : null}
+              <CategoryBadge category={place.category} />
+              {isNext ? (
+                <View testID="next-stop-badge" style={styles.nextBadge}>
+                  <MaterialIcons name="near-me" size={12} color={Latte.mauve} />
+                  <Text style={styles.nextBadgeText}>Up next</Text>
                 </View>
               ) : null}
-              {place.city ? (
-                <View style={styles.metaItem}>
-                  <MaterialIcons name="place" size={12} color={Latte.overlay1} />
-                  <Text style={styles.metaText}>{place.city}</Text>
+              {place.status !== 'planned' ? (
+                <View
+                  testID="place-status"
+                  style={[
+                    styles.statusChip,
+                    isVisited ? styles.statusVisited : styles.statusSkipped,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusText,
+                      isVisited ? styles.statusTextVisited : styles.statusTextSkipped,
+                    ]}
+                  >
+                    {isVisited ? 'Visited' : 'Skipped'}
+                  </Text>
                 </View>
               ) : null}
             </View>
-          ) : null}
+
+            <Text
+              testID="timeline-place-title"
+              style={[styles.title, isSkipped && styles.titleSkipped]}
+              numberOfLines={1}
+            >
+              {place.title}
+            </Text>
+
+            {place.notes ? (
+              <Text style={[styles.notes, isSkipped && styles.notesSkipped]} numberOfLines={2}>
+                {place.notes}
+              </Text>
+            ) : null}
+
+            {place.reservationInfo || place.city ? (
+              <View style={styles.meta}>
+                {place.reservationInfo ? (
+                  <View style={styles.metaItem}>
+                    <MaterialIcons name="confirmation-number" size={12} color={Latte.teal} />
+                    <Text style={styles.metaText}>Ticket / Reservation</Text>
+                  </View>
+                ) : null}
+                {place.city ? (
+                  <View style={styles.metaItem}>
+                    <MaterialIcons name="place" size={12} color={Latte.overlay1} />
+                    <Text style={styles.metaText}>{place.city}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </Pressable>
+
+          <View style={styles.actions}>
+            <PlaceStatusActions
+              compact
+              status={place.status}
+              placeTitle={place.title}
+              onChange={onStatusChange}
+            />
+          </View>
         </View>
-      </Pressable>
+      </View>
     </View>
   );
 }
@@ -109,32 +171,69 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 2,
   },
+  dotVisited: {
+    backgroundColor: Latte.green,
+    borderColor: Latte.green + '55',
+  },
+  dotSkipped: {
+    backgroundColor: Latte.overlay0,
+    borderColor: Latte.surface0,
+  },
+  dotNext: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 3,
+    borderColor: Latte.mauve,
+  },
   card: {
     flex: 1,
     flexDirection: 'row',
     borderRadius: 14,
     marginBottom: 10,
     overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
     shadowRadius: 4,
     elevation: 2,
   },
-  cardPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.98 }],
+  cardVisited: {
+    backgroundColor: Latte.green + '14',
+  },
+  cardSkipped: {
+    backgroundColor: Latte.crust,
+  },
+  cardNext: {
+    backgroundColor: Latte.mauve + '10',
+    borderColor: Latte.mauve,
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
   },
   categoryBar: {
     width: 4,
   },
-  cardBody: {
+  cardMain: {
     flex: 1,
-    padding: 12,
+  },
+  cardPressed: {
+    opacity: 0.92,
+  },
+  cardBody: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 8,
     gap: 6,
+  },
+  actions: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   time: {
@@ -143,15 +242,57 @@ const styles = StyleSheet.create({
     color: Latte.subtext0,
     fontVariant: ['tabular-nums'],
   },
+  nextBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: Latte.mauve + '18',
+  },
+  nextBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Latte.mauve,
+  },
+  statusChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  statusVisited: {
+    backgroundColor: Latte.green + '22',
+  },
+  statusSkipped: {
+    backgroundColor: Latte.surface0,
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  statusTextVisited: {
+    color: Latte.green,
+  },
+  statusTextSkipped: {
+    color: Latte.overlay1,
+  },
   title: {
     fontSize: 16,
     fontWeight: '600',
     color: Latte.text,
   },
+  titleSkipped: {
+    color: Latte.overlay1,
+    textDecorationLine: 'line-through',
+  },
   notes: {
     fontSize: 13,
     color: Latte.subtext0,
     lineHeight: 18,
+  },
+  notesSkipped: {
+    color: Latte.overlay1,
   },
   meta: {
     flexDirection: 'row',
