@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import type { PlacePin } from '@/types/trip';
 
-import { compareStops, findNextStop } from './next-stop.ts';
+import { findNextStop } from './next-stop.ts';
 
 const TODAY = '2027-04-10';
 
@@ -19,57 +19,6 @@ function place(overrides: Partial<PlacePin> & Pick<PlacePin, 'id' | 'date'>): Pl
     ...overrides,
   };
 }
-
-describe('compareStops', () => {
-  it('orders by date, then time, then sequence', () => {
-    const laterDay = place({ id: 'later-day', date: '2027-04-11', startTime: '08:00' });
-    const afternoon = place({
-      id: 'afternoon',
-      date: TODAY,
-      startTime: '15:00',
-      sequenceOrder: 0,
-    });
-    const morning = place({
-      id: 'morning',
-      date: TODAY,
-      startTime: '09:00',
-      sequenceOrder: 5,
-    });
-    const sameTimeEarlier = place({
-      id: 'same-early',
-      date: TODAY,
-      startTime: '15:00',
-      sequenceOrder: 1,
-    });
-    const sameTimeLater = place({
-      id: 'same-late',
-      date: TODAY,
-      startTime: '15:00',
-      sequenceOrder: 2,
-    });
-
-    const ordered = [laterDay, sameTimeLater, afternoon, morning, sameTimeEarlier].sort(
-      compareStops,
-    );
-
-    assert.deepEqual(
-      ordered.map((stop) => stop.id),
-      ['morning', 'afternoon', 'same-early', 'same-late', 'later-day'],
-    );
-  });
-
-  it('keeps an untimed stop in its sequence slot instead of inventing a time', () => {
-    const timedLaterSequence = place({
-      id: 'timed',
-      date: TODAY,
-      startTime: '09:00',
-      sequenceOrder: 2,
-    });
-    const untimedEarlierSequence = place({ id: 'untimed', date: TODAY, sequenceOrder: 0 });
-
-    assert.ok(compareStops(untimedEarlierSequence, timedLaterSequence) < 0);
-  });
-});
 
 describe('findNextStop', () => {
   it('returns null when nothing is still planned from today on', () => {

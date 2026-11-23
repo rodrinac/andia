@@ -1,4 +1,5 @@
 import type { PlacePin, Trip } from '@/types/trip';
+import { moveStop, placeStop, type MoveDirection } from '@/utils/stop-order';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
 
@@ -18,6 +19,7 @@ type Action =
   | { type: 'ADD_PLACE'; place: PlacePin }
   | { type: 'UPDATE_PLACE'; place: PlacePin }
   | { type: 'DELETE_PLACE'; id: string }
+  | { type: 'MOVE_PLACE'; id: string; direction: MoveDirection }
   | { type: 'LOAD_DATA'; state: TripState };
 
 const initialState: TripState = {
@@ -49,12 +51,23 @@ function tripReducer(state: TripState, action: Action): TripState {
     case 'CLEAR_ALL_DATA':
       return initialState;
     case 'ADD_PLACE':
-      return { ...state, places: [...state.places, action.place] };
-    case 'UPDATE_PLACE':
+      return { ...state, places: placeStop(state.places, action.place) };
+    case 'UPDATE_PLACE': {
+      const current = state.places.find((p) => p.id === action.place.id);
+      // A new day or start time re-slots the stop; anything else keeps its place in the day.
+      const reslot =
+        !current ||
+        current.date !== action.place.date ||
+        current.startTime !== action.place.startTime;
       return {
         ...state,
-        places: state.places.map((p) => (p.id === action.place.id ? action.place : p)),
+        places: reslot
+          ? placeStop(state.places, action.place)
+          : state.places.map((p) => (p.id === action.place.id ? action.place : p)),
       };
+    }
+    case 'MOVE_PLACE':
+      return { ...state, places: moveStop(state.places, action.id, action.direction) };
     case 'DELETE_PLACE':
       return {
         ...state,

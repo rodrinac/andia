@@ -26,7 +26,8 @@ import { Fonts, Latte } from '@/constants/theme';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
-import { compareStops, findNextStop } from '@/utils/next-stop';
+import { findNextStop } from '@/utils/next-stop';
+import { getMoveBlock, orderDayStops } from '@/utils/stop-order';
 import { getDaysBetween, todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
@@ -89,6 +90,7 @@ export default function TimelineScreen() {
   const [tripEnd, setTripEnd] = useState(() => todayIsoDate());
   const [tripEmoji, setTripEmoji] = useState('');
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
+  const [reorderRequested, setReorderRequested] = useState(false);
 
   const activeTrip = useMemo(
     () => trips.find((trip) => trip.id === activeTripId),
@@ -112,18 +114,18 @@ export default function TimelineScreen() {
         grouped[place.date].push(place);
       }
     }
-    for (const dayPlaces of Object.values(grouped)) {
-      dayPlaces.sort(compareStops);
-    }
     return days.map((date, i) => ({
       date,
       dayNumber: i + 1,
-      places: grouped[date],
+      places: orderDayStops(grouped[date]),
     }));
   }, [activeTrip, activeTripPlaces]);
 
   const nextStopId = findNextStop(activeTripPlaces, todayIsoDate())?.id;
   const totalStops = activeTripPlaces.length;
+  // Reordering needs at least two stops; dropping below that leaves the mode on its own.
+  const canReorder = totalStops > 1;
+  const reordering = reorderRequested && canReorder;
   const dayCount = sections.length;
   const shouldShowOnboarding = useIsOnboarding();
   const hasTripPlace = tripPlace.trim().length > 0;
@@ -197,6 +199,10 @@ export default function TimelineScreen() {
   function handleSelectTrip(tripId: string) {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId });
     setShowTripSwitcher(false);
+  }
+
+  function handleMove(place: PlacePin, direction: 'up' | 'down') {
+    dispatch({ type: 'MOVE_PLACE', id: place.id, direction });
   }
 
   function handleStatusChange(place: PlacePin, status: PlaceStatus) {
@@ -398,6 +404,29 @@ export default function TimelineScreen() {
           </Text>
         </View>
         <View style={styles.headerActions}>
+          {canReorder ? (
+            <Pressable
+              testID="reorder-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={reordering ? 'Finish reordering stops' : 'Reorder stops'}
+              accessibilityState={{ selected: reordering }}
+              style={({ pressed }) => [
+                styles.switcherButton,
+                reordering && styles.headerButtonActive,
+                pressed && styles.switcherButtonPressed,
+              ]}
+              onPress={() => {
+                setShowTripSwitcher(false);
+                setReorderRequested((current) => !current);
+              }}
+            >
+              <MaterialIcons
+                name="swap-vert"
+                size={20}
+                color={reordering ? Latte.white : Latte.text}
+              />
+            </Pressable>
+          ) : null}
           <Pressable
             testID="edit-trip-button"
             accessibilityRole="button"
@@ -481,6 +510,24 @@ export default function TimelineScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          {reordering ? (
+            <View testID="reorder-banner" style={styles.reorderBanner}>
+              <MaterialIcons name="swap-vert" size={18} color={Latte.mauve} />
+              <Text style={styles.reorderBannerText}>
+                Use the arrows to reorder stops within a day. Stops with a start time stay in time
+                order.
+              </Text>
+              <Pressable
+                testID="reorder-done"
+                accessibilityRole="button"
+                hitSlop={8}
+                style={({ pressed }) => [styles.reorderDone, pressed && styles.fabPressed]}
+                onPress={() => setReorderRequested(false)}
+              >
+                <Text style={styles.reorderDoneText}>Done</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {sections.map((section) => (
             <View key={section.date}>
               <TimelineDayHeader
@@ -497,6 +544,16 @@ export default function TimelineScreen() {
                   isNext={place.id === nextStopId}
                   onPress={() => router.push(`/place/${place.id}`)}
                   onStatusChange={(status) => handleStatusChange(place, status)}
+                  reorder={
+                    reordering
+                      ? {
+                          upBlock: getMoveBlock(activeTripPlaces, place.id, 'up'),
+                          downBlock: getMoveBlock(activeTripPlaces, place.id, 'down'),
+                          onMoveUp: () => handleMove(place, 'up'),
+                          onMoveDown: () => handleMove(place, 'down'),
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </View>
@@ -506,18 +563,20 @@ export default function TimelineScreen() {
       )}
 
       {/* FAB */}
-      <Pressable
-        testID="add-stop-fab"
-        style={({ pressed }) => [
-          styles.fab,
-          { bottom: isWeb ? 28 : insets.bottom + 16 },
-          isWeb && styles.fabWeb,
-          pressed && styles.fabPressed,
-        ]}
-        onPress={() => router.push('/modal')}
-      >
-        <MaterialIcons name="add" size={28} color="#ffffff" />
-      </Pressable>
+      {reordering ? null : (
+        <Pressable
+          testID="add-stop-fab"
+          style={({ pressed }) => [
+            styles.fab,
+            { bottom: isWeb ? 28 : insets.bottom + 16 },
+            isWeb && styles.fabWeb,
+            pressed && styles.fabPressed,
+          ]}
+          onPress={() => router.push('/modal')}
+        >
+          <MaterialIcons name="add" size={28} color="#ffffff" />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -570,6 +629,40 @@ const styles = StyleSheet.create({
     backgroundColor: Latte.surface0,
     borderWidth: 1,
     borderColor: Latte.surface1,
+  },
+  headerButtonActive: {
+    backgroundColor: Latte.mauve,
+    borderColor: Latte.mauve,
+  },
+  reorderBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Latte.mauve + '55',
+    backgroundColor: Latte.mauve + '12',
+  },
+  reorderBannerText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Latte.text,
+    fontFamily: Fonts.sans,
+  },
+  reorderDone: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: Latte.mauve,
+  },
+  reorderDoneText: {
+    color: Latte.white,
+    fontSize: 14,
+    fontWeight: '700',
   },
   switcherButtonPressed: {
     opacity: 0.8,

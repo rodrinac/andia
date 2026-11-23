@@ -5,6 +5,15 @@ import { PlaceStatusActions } from '@/components/place-status-actions';
 import { CategoryBadge } from '@/components/category-badge';
 import { Colors, Latte } from '@/constants/theme';
 import { CATEGORY_CONFIG, type PlacePin, type PlaceStatus } from '@/types/trip';
+import type { MoveBlock } from '@/utils/stop-order';
+
+/** Move controls shown while the timeline is in reorder mode. */
+export interface TimelineCardReorder {
+  upBlock: MoveBlock | null;
+  downBlock: MoveBlock | null;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+}
 
 interface TimelineCardProps {
   place: PlacePin;
@@ -13,6 +22,7 @@ interface TimelineCardProps {
   isNext: boolean;
   onPress: () => void;
   onStatusChange: (status: PlaceStatus) => void;
+  reorder?: TimelineCardReorder;
 }
 
 const DEFAULT_CATEGORY_COLOR = Latte.overlay1;
@@ -24,6 +34,7 @@ export function TimelineCard({
   isNext,
   onPress,
   onStatusChange,
+  reorder,
 }: TimelineCardProps) {
   const themeColors = Colors.light;
   const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? DEFAULT_CATEGORY_COLOR;
@@ -31,6 +42,7 @@ export function TimelineCard({
   const cardShadowColor = Latte.overlay2;
   const isVisited = place.status === 'visited';
   const isSkipped = place.status === 'skipped';
+  const pinnedByTime = reorder?.upBlock === 'time' || reorder?.downBlock === 'time';
 
   return (
     <View testID="timeline-stop" style={styles.row}>
@@ -68,6 +80,7 @@ export function TimelineCard({
             accessibilityLabel={isNext ? `Up next: ${place.title}` : place.title}
             style={({ pressed }) => [styles.cardBody, pressed && styles.cardPressed]}
             onPress={onPress}
+            disabled={Boolean(reorder)}
           >
             <View style={styles.cardHeader}>
               {place.startTime ? <Text style={styles.time}>{place.startTime}</Text> : null}
@@ -130,17 +143,78 @@ export function TimelineCard({
             ) : null}
           </Pressable>
 
-          <View style={styles.actions}>
-            <PlaceStatusActions
-              compact
-              status={place.status}
+          {reorder ? (
+            pinnedByTime ? (
+              <View testID="reorder-time-hint" style={[styles.actions, styles.timeHint]}>
+                <MaterialIcons name="schedule" size={13} color={Latte.overlay1} />
+                <Text style={styles.timeHintText}>Ordered by start time</Text>
+              </View>
+            ) : null
+          ) : (
+            <View style={styles.actions}>
+              <PlaceStatusActions
+                compact
+                status={place.status}
+                placeTitle={place.title}
+                onChange={onStatusChange}
+              />
+            </View>
+          )}
+        </View>
+
+        {reorder ? (
+          <View style={styles.moveColumn}>
+            <MoveButton
+              direction="up"
               placeTitle={place.title}
-              onChange={onStatusChange}
+              disabled={reorder.upBlock !== null}
+              onPress={reorder.onMoveUp}
+            />
+            <MoveButton
+              direction="down"
+              placeTitle={place.title}
+              disabled={reorder.downBlock !== null}
+              onPress={reorder.onMoveDown}
             />
           </View>
-        </View>
+        ) : null}
       </View>
     </View>
+  );
+}
+
+function MoveButton({
+  direction,
+  placeTitle,
+  disabled,
+  onPress,
+}: {
+  direction: 'up' | 'down';
+  placeTitle: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={direction === 'up' ? 'move-stop-up' : 'move-stop-down'}
+      accessibilityRole="button"
+      accessibilityLabel={`Move ${placeTitle} ${direction === 'up' ? 'earlier' : 'later'}`}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.moveButton,
+        disabled && styles.moveButtonDisabled,
+        pressed && styles.moveButtonPressed,
+      ]}
+      onPress={onPress}
+    >
+      <MaterialIcons
+        name={direction === 'up' ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+        size={22}
+        color={disabled ? Latte.surface2 : Latte.mauve}
+      />
+    </Pressable>
   );
 }
 
@@ -229,6 +303,36 @@ const styles = StyleSheet.create({
   actions: {
     paddingHorizontal: 12,
     paddingBottom: 12,
+  },
+  timeHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  timeHintText: {
+    fontSize: 12,
+    color: Latte.overlay1,
+  },
+  moveColumn: {
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderLeftWidth: 1,
+    borderLeftColor: Latte.surface0,
+  },
+  moveButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Latte.mauve + '14',
+  },
+  moveButtonDisabled: {
+    backgroundColor: Latte.surface0 + '80',
+  },
+  moveButtonPressed: {
+    opacity: 0.7,
   },
   cardHeader: {
     flexDirection: 'row',
