@@ -1,0 +1,171 @@
+import { AppleMaps, GoogleMaps } from 'expo-maps';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+
+import { zoomForRegion, type MapRegion } from '@/utils/map-viewport';
+
+import { TripMapFrame } from './trip-map-frame';
+import type { TripMapHandle, TripMapProps } from './types';
+
+function cameraFor(region: MapRegion) {
+  return {
+    coordinates: {
+      latitude: region.latitude,
+      longitude: region.longitude,
+    },
+    zoom: zoomForRegion(region),
+  };
+}
+
+function monogramFor(title: string): string {
+  const letter = title.trim().slice(0, 1).toUpperCase();
+  return letter || '•';
+}
+
+/**
+ * Native TripMap. iOS uses Apple Maps and Android uses Google Maps,
+ * both through expo-maps. The public props stay the same as the web file.
+ */
+export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
+  { pins, region, regionLabel, onPinPress },
+  ref,
+) {
+  const appleRef = useRef<AppleMaps.MapView | null>(null);
+  const googleRef = useRef<GoogleMaps.MapView | null>(null);
+  const regionRef = useRef(region);
+  const pinsRef = useRef(pins);
+  const onPinPressRef = useRef(onPinPress);
+
+  useEffect(() => {
+    regionRef.current = region;
+    pinsRef.current = pins;
+    onPinPressRef.current = onPinPress;
+  }, [onPinPress, pins, region]);
+
+  const camera = useMemo(() => cameraFor(region), [region]);
+
+  const appleMarkers = useMemo<AppleMaps.Marker[]>(
+    () =>
+      pins.flatMap((pin) =>
+        pin.coordinates
+          ? [
+              {
+                id: pin.id,
+                coordinates: pin.coordinates,
+                title: pin.title,
+                tintColor: pin.color,
+                monogram: monogramFor(pin.title),
+              },
+            ]
+          : [],
+      ),
+    [pins],
+  );
+
+  const googleMarkers = useMemo<GoogleMaps.Marker[]>(
+    () =>
+      pins.flatMap((pin) =>
+        pin.coordinates
+          ? [
+              {
+                id: pin.id,
+                coordinates: pin.coordinates,
+                title: pin.title,
+                snippet: pin.subtitle,
+              },
+            ]
+          : [],
+      ),
+    [pins],
+  );
+
+  function moveTo(target: MapRegion, duration: number) {
+    const next = cameraFor(target);
+    if (Platform.OS === 'ios') {
+      void appleRef.current?.setCameraPosition(next).catch(() => undefined);
+      return;
+    }
+    if (Platform.OS === 'android') {
+      void googleRef.current?.setCameraPosition({ ...next, duration }).catch(() => undefined);
+    }
+  }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      recenter() {
+        moveTo(regionRef.current, 280);
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    moveTo(region, 0);
+  }, [region]);
+
+  function handleMarkerClick(marker: { id?: string }) {
+    if (!marker.id) return;
+    const pin = pinsRef.current.find((item) => item.id === marker.id);
+    if (pin) onPinPressRef.current?.(pin);
+  }
+
+  const canvas =
+    Platform.OS === 'ios' ? (
+      <AppleMaps.View
+        ref={appleRef}
+        style={styles.map}
+        cameraPosition={camera}
+        markers={appleMarkers}
+        onMarkerClick={handleMarkerClick}
+        colorScheme={AppleMaps.MapColorScheme.LIGHT}
+        uiSettings={{ compassEnabled: true, myLocationButtonEnabled: false }}
+      />
+    ) : Platform.OS === 'android' ? (
+      <GoogleMaps.View
+        ref={googleRef}
+        style={styles.map}
+        cameraPosition={camera}
+        markers={googleMarkers}
+        onMarkerClick={handleMarkerClick}
+        colorScheme={GoogleMaps.MapColorScheme.LIGHT}
+        uiSettings={{
+          compassEnabled: true,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
+        }}
+      />
+    ) : (
+      <View style={styles.map} />
+    );
+
+  return (
+    <TripMapFrame
+      pins={pins}
+      regionLabel={regionLabel}
+      tilesUnavailable={false}
+      onRecenter={() => moveTo(regionRef.current, 280)}
+      onPinPress={onPinPress}
+    >
+      <View
+        testID="trip-map-canvas"
+        accessibilityLabel={`Map centered on ${regionLabel}`}
+        collapsable={false}
+        style={styles.canvas}
+      >
+        {canvas}
+      </View>
+    </TripMapFrame>
+  );
+});
+
+const styles = StyleSheet.create({
+  canvas: {
+    flex: 1,
+    minHeight: 240,
+  },
+  map: {
+    flex: 1,
+  },
+});
