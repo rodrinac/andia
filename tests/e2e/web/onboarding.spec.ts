@@ -153,7 +153,8 @@ test('keeps map and album locked until the first trip exists', async ({ page }) 
 
   await map.click();
   await expect(page).toHaveURL(/\/map$/);
-  await expect(page.getByText('Coming in the next milestone ✨')).toBeVisible();
+  await expect(page.getByTestId('trip-map')).toBeVisible();
+  await expect(page.getByTestId('map-region-label')).toHaveText('Rome');
 });
 
 test('can navigate to map and album tabs after trip creation', async ({ page }) => {
@@ -164,7 +165,8 @@ test('can navigate to map and album tabs after trip creation', async ({ page }) 
 
   await page.getByRole('tab', { name: 'Map' }).click();
   await expect(page).toHaveURL(/\/map$/);
-  await expect(page.getByText('Coming in the next milestone ✨')).toBeVisible();
+  await expect(page.getByTestId('trip-map')).toBeVisible();
+  await expect(page.getByTestId('map-region-label')).toHaveText('Rome');
 
   await page.getByRole('tab', { name: 'Album' }).click();
   await expect(page).toHaveURL(/\/album$/);

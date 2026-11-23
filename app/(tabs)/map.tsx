@@ -1,14 +1,23 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
+import { useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TripMap } from '@/components/trip-map/trip-map';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
-import type { PlacePin } from '@/types/trip';
+import { CATEGORY_CONFIG, type PlaceCategory, type PlacePin } from '@/types/trip';
+import { pinsFromPlaces, regionForDestinations, regionLabel } from '@/utils/map-viewport';
 import { findNextStop } from '@/utils/next-stop';
 import { todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
+
+function pinColor(category: string): string {
+  if (category in CATEGORY_CONFIG) return CATEGORY_CONFIG[category as PlaceCategory].color;
+  return Latte.mauve;
+}
 
 function NextStopBanner({ place }: { place: PlacePin }) {
   const router = useRouter();
@@ -38,82 +47,70 @@ function NextStopBanner({ place }: { place: PlacePin }) {
 }
 
 export default function MapScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { state } = useTripStore();
-  const nextStop = findNextStop(
-    state.places.filter((place) => place.tripId === state.activeTripId),
-    todayIsoDate(),
+  const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
+  const destinations = activeTrip?.destinations;
+
+  const places = useMemo(
+    () => state.places.filter((place) => place.tripId === state.activeTripId),
+    [state.places, state.activeTripId],
+  );
+  const nextStop = findNextStop(places, todayIsoDate());
+  const region = useMemo(() => regionForDestinations(destinations ?? []), [destinations]);
+  const label = useMemo(() => regionLabel(destinations ?? []), [destinations]);
+  const pins = useMemo(
+    () =>
+      pinsFromPlaces(places, pinColor).map((pin) => ({
+        ...pin,
+        emphasized: pin.id === nextStop?.id,
+      })),
+    [nextStop?.id, places],
   );
 
-  if (isWeb) {
-    return (
-      <View style={styles.webScreen}>
+  return (
+    <View
+      style={[
+        styles.screen,
+        isWeb && styles.screenWeb,
+        { paddingTop: isWeb ? 28 : insets.top + 8 },
+      ]}
+    >
+      {isWeb ? (
         <View style={styles.webHeader}>
           <Text style={styles.webTitle}>Map</Text>
-          <Text style={styles.webSubtitle}>Pins, day filters, and next-stop focus</Text>
+          <Text style={styles.webSubtitle}>Pins for Rome, Naples, and the stops in between</Text>
         </View>
-        <View style={styles.webBody}>
-          {nextStop ? <NextStopBanner place={nextStop} /> : null}
-          <View style={styles.webCard}>
-            <View style={styles.webIconWrap}>
-              <MaterialIcons name="map" size={36} color={Latte.sapphire} />
-            </View>
-            <Text style={styles.webCardTitle}>Coming in the next milestone ✨</Text>
-            <Text style={styles.webCardHint}>
-              Your Rome and Naples stops will plot here with day filters and a clear next-stop
-              highlight.
-            </Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
+      ) : null}
       {nextStop ? <NextStopBanner place={nextStop} /> : null}
-      <View style={styles.iconWrap}>
-        <MaterialIcons name="map" size={64} color={Latte.surface1} />
+      <View style={styles.mapSlot}>
+        <TripMap
+          pins={pins}
+          region={region}
+          regionLabel={label}
+          onPinPress={(pin) => router.push(`/place/${pin.id}`)}
+        />
       </View>
-      <Text style={styles.title}>Map</Text>
-      <Text style={styles.subtitle}>Coming in the next milestone ✨</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Latte.base,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 28,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 12,
   },
-  iconWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: Latte.text,
-    fontFamily: Fonts.serif,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: Latte.overlay0,
-    fontFamily: Fonts.sans,
-  },
-  webScreen: {
-    flex: 1,
-    backgroundColor: Latte.base,
+  screenWeb: {
     paddingHorizontal: 40,
-    paddingTop: 36,
-    paddingBottom: 32,
+    paddingBottom: 28,
+    backgroundColor: 'transparent',
   },
   webHeader: {
     gap: 6,
-    marginBottom: 28,
   },
   webTitle: {
     fontFamily: Fonts.serif,
@@ -127,50 +124,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Latte.subtext0,
   },
-  webBody: {
+  mapSlot: {
     flex: 1,
-  },
-  webCard: {
-    flex: 1,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
-    backgroundColor: Latte.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 40,
-    gap: 12,
-  },
-  webIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: 'rgba(32, 159, 181, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  webCardTitle: {
-    fontFamily: Fonts.sans,
-    fontSize: 18,
-    fontWeight: '600',
-    color: Latte.text,
-    textAlign: 'center',
-  },
-  webCardHint: {
-    maxWidth: 420,
-    fontFamily: Fonts.sans,
-    fontSize: 14,
-    lineHeight: 21,
-    color: Latte.overlay1,
-    textAlign: 'center',
+    minHeight: 0,
   },
   nextCard: {
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: 16,
