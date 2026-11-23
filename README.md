@@ -25,6 +25,54 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Android map tiles
+
+The Map tab uses Google Maps on Android through `expo-maps`. Apple Maps (iOS) and Leaflet (web) do not use this key. `app.config.ts` reads `GOOGLE_MAPS_API_KEY` and, when it is non-empty, sets `android.config.googleMaps.apiKey`. Expo prebuild writes that value into `AndroidManifest.xml` as `com.google.android.geo.API_KEY`. The key is a build-time setting, so it stays out of the JavaScript bundle and out of git.
+
+Leave the variable unset or blank when you do not have a key. Config evaluation still succeeds, and Android map tiles stay blank.
+
+### Local development
+
+```bash
+cp .env.example .env
+```
+
+Put your key in `.env`. Expo CLI loads that file when you run `npx expo start`, `npx expo config`, or `npx expo prebuild`. `.env` is gitignored.
+
+Tiles update only after a new Android native build (`npx expo run:android`, or an EAS build). Expo Go ships its own binary and its own Maps key, so a value in `.env` does not change tiles inside Expo Go.
+
+### Continuous integration
+
+`.github/workflows/e2e-android-maestro.yml` passes the `GOOGLE_MAPS_API_KEY` repository secret into the Maestro job. That job currently installs Expo Go, which does not embed this key. The variable is still provided so config evaluation, and any later prebuild step in that job, sees the same secret. Other workflows do not need it.
+
+### EAS Build
+
+This repo has no `eas.json` yet. When you add EAS, create the variable for each build environment. Keep the name as `GOOGLE_MAPS_API_KEY` (no `EXPO_PUBLIC_` prefix) so the client bundle does not inline it. EAS injects it as `process.env.GOOGLE_MAPS_API_KEY` during prebuild:
+
+```bash
+eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment development --visibility secret
+eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment preview --visibility secret
+eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment production --visibility secret
+```
+
+You can also add it in the Expo dashboard under Environment variables. If a build uses a `.easignore` copied from `.gitignore`, that is fine: the key comes from EAS, not from a committed `.env`.
+
+### Google Cloud
+
+Before tiles load in a development or store build:
+
+1. Enable **Maps SDK for Android** on the Google Cloud project that owns the key.
+2. Restrict the key to Android apps.
+3. Add this app's `android.package` plus the SHA-1 of the keystore that signs that build.
+
+`app.json` does not set `android.package` yet. A prebuild without one fills in `com.anonymous.andia`. Choose a real package and add it before you restrict the key, then use that same package in Google Cloud. For a local debug build, the debug keystore fingerprint is:
+
+```bash
+keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
+```
+
+Use the EAS or Play App Signing SHA-1 for those builds. A key restricted to the wrong package or certificate still produces blank tiles.
+
 ## Get a fresh project
 
 When you're ready, run:
