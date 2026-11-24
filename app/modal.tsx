@@ -126,17 +126,8 @@ export default function AddPlaceModal() {
       return;
     }
 
-    const tripIdForSave = editingPlace?.tripId ?? activeTrip!.id;
-    const placesOnDate = state.places.filter((p) => p.tripId === tripIdForSave && p.date === date);
-
+    // The store slots stops into their day (see utils/stop-order), so sequenceOrder is left as is.
     if (editingPlace) {
-      const dateChanged = editingPlace.date !== date;
-      const newSequenceOrder = dateChanged
-        ? state.places.filter(
-            (p) => p.tripId === editingPlace.tripId && p.date === date && p.id !== editingPlace.id,
-          ).length
-        : editingPlace.sequenceOrder;
-
       const updated: PlacePin = {
         ...editingPlace,
         title: title.trim(),
@@ -148,7 +139,6 @@ export default function AddPlaceModal() {
         notes: notes || undefined,
         reservationInfo: reservationInfo || undefined,
         tips: tips || undefined,
-        sequenceOrder: newSequenceOrder,
       };
       dispatch({ type: 'UPDATE_PLACE', place: updated });
     } else {
@@ -161,7 +151,7 @@ export default function AddPlaceModal() {
         startTime: startTime || undefined,
         endTime: endTime || undefined,
         city,
-        sequenceOrder: placesOnDate.length,
+        sequenceOrder: 0,
         status: 'planned',
         notes: notes || undefined,
         reservationInfo: reservationInfo || undefined,
