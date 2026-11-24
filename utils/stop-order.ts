@@ -54,6 +54,27 @@ export type MoveDirection = 'up' | 'down';
 /** Why a stop can't move: it's already at that end of the day, or a start time pins it. */
 export type MoveBlock = 'edge' | 'time';
 
+/**
+ * Same answer as `getMoveBlock`, for a day that is already in `orderDayStops` order.
+ * The timeline renders each day that way, so it can ask per card without re-sorting.
+ */
+export function getMoveBlockInDay(
+  day: readonly PlacePin[],
+  index: number,
+  direction: MoveDirection,
+): MoveBlock | null {
+  const stop = day[index];
+  const neighbor = day[direction === 'up' ? index - 1 : index + 1];
+  if (!stop || !neighbor) return 'edge';
+
+  // Swapping two stops with different times would be undone by the time order anyway.
+  if (stop.startTime && neighbor.startTime && stop.startTime !== neighbor.startTime) {
+    return 'time';
+  }
+
+  return null;
+}
+
 export function getMoveBlock(
   places: readonly PlacePin[],
   id: string,
@@ -63,16 +84,11 @@ export function getMoveBlock(
   if (!stop) return 'edge';
 
   const day = orderDayStops(places.filter((place) => sameDay(place, stop)));
-  const index = day.findIndex((place) => place.id === id);
-  const neighbor = day[direction === 'up' ? index - 1 : index + 1];
-  if (!neighbor) return 'edge';
-
-  // Swapping two stops with different times would be undone by the time order anyway.
-  if (stop.startTime && neighbor.startTime && stop.startTime !== neighbor.startTime) {
-    return 'time';
-  }
-
-  return null;
+  return getMoveBlockInDay(
+    day,
+    day.findIndex((place) => place.id === id),
+    direction,
+  );
 }
 
 /** Swaps a stop with its neighbor in the day and renumbers that day's `sequenceOrder`. */

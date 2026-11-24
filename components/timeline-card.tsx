@@ -8,12 +8,12 @@ import { CATEGORY_CONFIG, type PlacePin, type PlaceStatus } from '@/types/trip';
 import type { MoveBlock } from '@/utils/stop-order';
 
 /** Move controls shown while the timeline is in reorder mode. */
-export interface TimelineCardReorder {
+export type TimelineCardReorder = {
   upBlock: MoveBlock | null;
   downBlock: MoveBlock | null;
   onMoveUp: () => void;
   onMoveDown: () => void;
-}
+};
 
 interface TimelineCardProps {
   place: PlacePin;

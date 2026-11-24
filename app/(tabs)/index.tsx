@@ -27,7 +27,7 @@ import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
 import { findNextStop } from '@/utils/next-stop';
-import { getMoveBlock, orderDayStops } from '@/utils/stop-order';
+import { getMoveBlockInDay, orderDayStops } from '@/utils/stop-order';
 import { getDaysBetween, todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
@@ -123,8 +123,9 @@ export default function TimelineScreen() {
 
   const nextStopId = findNextStop(activeTripPlaces, todayIsoDate())?.id;
   const totalStops = activeTripPlaces.length;
-  // Reordering needs at least two stops; dropping below that leaves the mode on its own.
-  const canReorder = totalStops > 1;
+  // Moves only happen within a day, so reordering needs a day with at least two stops.
+  // Dropping below that (delete, move to another day) leaves the mode on its own.
+  const canReorder = sections.some((section) => section.places.length > 1);
   const reordering = reorderRequested && canReorder;
   const dayCount = sections.length;
   const shouldShowOnboarding = useIsOnboarding();
@@ -199,6 +200,7 @@ export default function TimelineScreen() {
   function handleSelectTrip(tripId: string) {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId });
     setShowTripSwitcher(false);
+    setReorderRequested(false);
   }
 
   function handleMove(place: PlacePin, direction: 'up' | 'down') {
@@ -220,6 +222,7 @@ export default function TimelineScreen() {
         setTripEnd(todayIsoDate());
         setTripEmoji('');
         setShowTripSwitcher(false);
+        setReorderRequested(false);
       },
       'Clear',
     );
@@ -547,8 +550,8 @@ export default function TimelineScreen() {
                   reorder={
                     reordering
                       ? {
-                          upBlock: getMoveBlock(activeTripPlaces, place.id, 'up'),
-                          downBlock: getMoveBlock(activeTripPlaces, place.id, 'down'),
+                          upBlock: getMoveBlockInDay(section.places, i, 'up'),
+                          downBlock: getMoveBlockInDay(section.places, i, 'down'),
                           onMoveUp: () => handleMove(place, 'up'),
                           onMoveDown: () => handleMove(place, 'down'),
                         }

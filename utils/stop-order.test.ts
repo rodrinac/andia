@@ -4,7 +4,14 @@ import { describe, it } from 'node:test';
 
 import type { PlacePin } from '@/types/trip';
 
-import { getMoveBlock, moveStop, orderDayStops, placeStop, sortItinerary } from './stop-order.ts';
+import {
+  getMoveBlock,
+  getMoveBlockInDay,
+  moveStop,
+  orderDayStops,
+  placeStop,
+  sortItinerary,
+} from './stop-order.ts';
 
 const DAY = '2027-04-10';
 
@@ -128,6 +135,21 @@ describe('moveStop', () => {
     assert.equal(getMoveBlock(places, 'pantheon', 'down'), 'edge');
     assert.equal(getMoveBlock(places, 'tomorrow', 'up'), 'edge');
     assert.equal(getMoveBlock(places, 'missing', 'up'), 'edge');
+  });
+
+  it('answers the same per-day as for the whole list', () => {
+    for (const date of [DAY, '2027-04-11']) {
+      const day = orderDayStops(places.filter((stop) => stop.date === date));
+      day.forEach((stop, index) => {
+        for (const direction of ['up', 'down'] as const) {
+          assert.equal(
+            getMoveBlockInDay(day, index, direction),
+            getMoveBlock(places, stop.id, direction),
+            `${stop.id} ${direction}`,
+          );
+        }
+      });
+    }
   });
 
   it('every allowed move lands where the timeline will show it', () => {

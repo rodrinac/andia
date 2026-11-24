@@ -54,11 +54,11 @@ function tripReducer(state: TripState, action: Action): TripState {
       return { ...state, places: placeStop(state.places, action.place) };
     case 'UPDATE_PLACE': {
       const current = state.places.find((p) => p.id === action.place.id);
+      // Updating a stop that no longer exists (deleted elsewhere) must not bring it back.
+      if (!current) return state;
       // A new day or start time re-slots the stop; anything else keeps its place in the day.
       const reslot =
-        !current ||
-        current.date !== action.place.date ||
-        current.startTime !== action.place.startTime;
+        current.date !== action.place.date || current.startTime !== action.place.startTime;
       return {
         ...state,
         places: reslot

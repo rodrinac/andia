@@ -14,10 +14,10 @@ async function createTrip(page: Page) {
   await expect(page.getByTestId('add-stop-fab')).toBeVisible();
 }
 
-async function addStop(page: Page, name: string, time?: string) {
+async function addStop(page: Page, name: string, time?: string, date = TODAY) {
   await page.getByTestId('add-stop-fab').click();
   await page.getByTestId('place-name-input').fill(name);
-  await page.getByTestId('date-input').fill(TODAY);
+  await page.getByTestId('date-input').fill(date);
   if (time) await page.getByTestId('start-time-input').fill(time);
   await page.getByTestId('save-button').click();
   await expect(page.getByTestId('timeline-place').filter({ hasText: name })).toBeVisible();
@@ -71,6 +71,24 @@ test('reorders stops within a day and keeps the order after a reload', async ({ 
 
   await page.getByRole('tab', { name: 'Map' }).click();
   await expect(page.getByTestId('map-next-stop')).toContainText('Gelato');
+});
+
+test('only offers reordering when a day has two or more stops', async ({ page }) => {
+  await createTrip(page);
+  await page.getByTestId('edit-trip-button').click();
+  await page.getByTestId('trip-dates-field').click();
+  await page.getByTestId(`calendar-day-${TODAY}`).click();
+  await page.getByTestId('calendar-day-2027-04-11').click();
+  await page.getByTestId('calendar-done').click();
+  await page.getByTestId('save-trip-button').click();
+  await expect(page.getByTestId('add-stop-fab')).toBeVisible();
+
+  await addStop(page, 'Coffee');
+  await addStop(page, 'Vatican', undefined, '2027-04-11');
+  await expect(page.getByTestId('reorder-toggle')).toHaveCount(0);
+
+  await addStop(page, 'Gelato');
+  await expect(page.getByTestId('reorder-toggle')).toBeVisible();
 });
 
 test('keeps stops with different start times in time order', async ({ page }) => {
