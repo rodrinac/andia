@@ -67,11 +67,13 @@ function pinIcon(L: LeafletModule, pin: TripMapPin) {
     ? `box-shadow:0 0 0 4px ${pin.color}55;`
     : 'box-shadow:0 1px 4px rgba(76,79,105,.35);';
   const safeId = pin.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const latitude = pin.coordinates?.latitude ?? '';
+  const longitude = pin.coordinates?.longitude ?? '';
   return L.divIcon({
     className: 'andia-pin',
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
-    html: `<div data-testid="map-marker" data-pin-id="${safeId}" style="width:${size}px;height:${size}px;border-radius:99px;background:${pin.color};border:2px solid #ffffff;${ring}"></div>`,
+    html: `<div data-testid="map-marker" data-pin-id="${safeId}" data-latitude="${latitude}" data-longitude="${longitude}" style="width:${size}px;height:${size}px;border-radius:99px;background:${pin.color};border:2px solid #ffffff;${ring}"></div>`,
   });
 }
 

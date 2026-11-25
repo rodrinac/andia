@@ -14,8 +14,6 @@ export interface TripMapPin {
   subtitle?: string;
   color: string;
   coordinates?: MapCoordinate;
-  /** True when the pin is a city-center stand-in, not a saved coordinate. */
-  approximate?: boolean;
   emphasized?: boolean;
 }
 
@@ -39,6 +37,7 @@ const CITY_CENTER = {
 type KnownCity = keyof typeof CITY_CENTER;
 
 const CITY_ZOOM_DELTA = 0.09;
+const PLACE_ZOOM_DELTA = 0.02;
 
 function normalizePlaceName(value: string): string {
   return value.trim().toLowerCase().replaceAll('á', 'a').replaceAll('à', 'a');
@@ -122,52 +121,34 @@ export function zoomForRegion(region: MapRegion): number {
 function finiteCoordinate(value: MapCoordinate | undefined): MapCoordinate | undefined {
   if (!value) return undefined;
   if (!Number.isFinite(value.latitude) || !Number.isFinite(value.longitude)) return undefined;
+  if (value.latitude < -90 || value.latitude > 90) return undefined;
+  if (value.longitude < -180 || value.longitude > 180) return undefined;
   return { latitude: value.latitude, longitude: value.longitude };
 }
 
-function roundCoordinate(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
-}
-
-/** Spreads stops that share a city so the pins don't stack on one pixel. */
-function offsetAround(center: MapCoordinate, index: number): MapCoordinate {
-  const ring = Math.floor(index / 8);
-  const slot = index % 8;
-  const radius = 0.0035 + ring * 0.0025;
-  const angle = (Math.PI * 2 * slot) / 8;
-  return {
-    latitude: roundCoordinate(center.latitude + Math.sin(angle) * radius),
-    longitude: roundCoordinate(center.longitude + Math.cos(angle) * radius * 1.3),
-  };
+/**
+ * Camera for one stop. A saved coordinate is framed up close.
+ * Otherwise the stop's city is framed, and an unknown city falls back to both.
+ */
+export function regionForPlace(city: string, coordinate?: MapCoordinate): MapRegion {
+  const saved = finiteCoordinate(coordinate);
+  if (saved) return regionAround(saved, PLACE_ZOOM_DELTA);
+  const matches = knownCitiesIn(city);
+  if (matches.length === 1) return regionAround(CITY_CENTER[matches[0]], CITY_ZOOM_DELTA);
+  return regionForDestinations([city]);
 }
 
 /**
- * Every place becomes a list row. Saved coordinates are plotted as-is.
- * Rome/Naples stops without coordinates still get a pin near the city,
- * so the map shows something before a precise point is saved.
+ * Every place becomes a list row. Only a saved coordinate is plotted.
+ * A stop without one stays on the timeline and in this list, with no pin.
  */
 export function pinsFromPlaces(
   places: readonly MappablePlace[],
   colorFor: (category: string) => string,
 ): TripMapPin[] {
-  const cityUse = new Map<KnownCity, number>();
-
   return places.map((place) => {
-    const saved = finiteCoordinate(place.coordinates);
-    const matches = knownCitiesIn(place.city);
-    const city = matches.length === 1 ? matches[0] : null;
-    let coordinates = saved;
-    let approximate = false;
-
-    if (!coordinates && city) {
-      const index = cityUse.get(city) ?? 0;
-      cityUse.set(city, index + 1);
-      coordinates = offsetAround(CITY_CENTER[city], index);
-      approximate = true;
-    }
-
-    const where = approximate && city ? `Near ${city}` : place.city;
-    const subtitle = [place.startTime, where].filter(Boolean).join(' · ');
+    const coordinates = finiteCoordinate(place.coordinates);
+    const subtitle = [place.startTime, place.city].filter(Boolean).join(' · ');
 
     return {
       id: place.id,
@@ -175,7 +156,6 @@ export function pinsFromPlaces(
       subtitle: subtitle || undefined,
       color: colorFor(place.category),
       coordinates,
-      approximate,
     };
   });
 }

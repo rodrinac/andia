@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LocationField, type LocationFieldHandle } from '@/components/location-field';
 import { Latte } from '@/constants/theme';
 import { generateId, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type PlaceCategory, type PlacePin } from '@/types/trip';
@@ -60,6 +61,7 @@ export default function AddPlaceModal() {
     : undefined;
 
   const defaultDate = activeTrip?.startDate ?? new Date().toISOString().split('T')[0];
+  const locationRef = useRef<LocationFieldHandle>(null);
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<PlaceCategory>('attraction');
@@ -93,7 +95,7 @@ export default function AddPlaceModal() {
     setTips(editingPlace.tips ?? '');
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (!editingPlace && !activeTrip) {
       Alert.alert('Oops', 'Create a trip first before adding stops.');
       return;
@@ -126,6 +128,12 @@ export default function AddPlaceModal() {
       return;
     }
 
+    const location = await locationRef.current?.commit();
+    if (!location?.ok) {
+      Alert.alert('Oops', 'Location should be latitude, longitude or a Google Maps link.');
+      return;
+    }
+
     // The store slots stops into their day (see utils/stop-order), so sequenceOrder is left as is.
     if (editingPlace) {
       const updated: PlacePin = {
@@ -136,6 +144,7 @@ export default function AddPlaceModal() {
         startTime: startTime || undefined,
         endTime: endTime || undefined,
         city,
+        coordinates: location.coordinates,
         notes: notes || undefined,
         reservationInfo: reservationInfo || undefined,
         tips: tips || undefined,
@@ -151,6 +160,7 @@ export default function AddPlaceModal() {
         startTime: startTime || undefined,
         endTime: endTime || undefined,
         city,
+        coordinates: location.coordinates,
         sequenceOrder: 0,
         status: 'planned',
         notes: notes || undefined,
@@ -283,6 +293,13 @@ export default function AddPlaceModal() {
             </Pressable>
           ))}
         </View>
+
+        <LocationField
+          ref={locationRef}
+          key={editingPlace?.id ?? 'new-stop'}
+          city={city}
+          initialCoordinates={editingPlace?.coordinates}
+        />
 
         {/* Notes */}
         <Text style={styles.label}>Notes</Text>
