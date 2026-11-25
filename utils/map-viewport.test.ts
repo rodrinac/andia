@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   pinsFromPlaces,
   regionForDestinations,
+  regionForPlace,
   regionLabel,
   zoomForRegion,
   type MappablePlace,
@@ -62,8 +63,28 @@ describe('zoomForRegion', () => {
   });
 });
 
+describe('regionForPlace', () => {
+  it('frames a saved coordinate up close', () => {
+    const region = regionForPlace('Rome', { latitude: 41.89021, longitude: 12.492231 });
+    assert.equal(region.latitude, 41.89021);
+    assert.equal(region.longitude, 12.492231);
+    assert.ok(region.latitudeDelta < 0.05);
+  });
+
+  it('frames the city when the stop has no coordinate', () => {
+    const region = regionForPlace('Naples');
+    assert.ok(Math.abs(region.latitude - 40.8518) < 0.001);
+    assert.ok(Math.abs(region.longitude - 14.2681) < 0.001);
+  });
+
+  it('ignores a coordinate outside the valid range', () => {
+    const region = regionForPlace('Rome', { latitude: 120, longitude: 12 });
+    assert.ok(Math.abs(region.latitude - 41.9028) < 0.001);
+  });
+});
+
 describe('pinsFromPlaces', () => {
-  it('keeps saved coordinates and still lists stops that cannot be plotted', () => {
+  it('plots saved coordinates and still lists stops that have none', () => {
     const pins = pinsFromPlaces(
       [
         place({
@@ -71,33 +92,30 @@ describe('pinsFromPlaces', () => {
           title: 'Pantheon',
           coordinates: { latitude: 41.8986, longitude: 12.4769 },
         }),
+        place({ id: 'forum', title: 'Forum', city: 'Rome' }),
         place({ id: 'note', title: 'Note', city: 'Somewhere', category: 'tip' }),
+        place({ id: 'bad', title: 'Bad', coordinates: { latitude: 120, longitude: 12 } }),
       ],
       () => '#8839ef',
     );
 
     assert.equal(pins[0]?.coordinates?.latitude, 41.8986);
-    assert.equal(pins[0]?.approximate, false);
+    assert.equal(pins[0]?.coordinates?.longitude, 12.4769);
     assert.equal(pins[1]?.coordinates, undefined);
-    assert.equal(pins[1]?.title, 'Note');
+    assert.equal(pins[1]?.title, 'Forum');
+    assert.equal(pins[2]?.coordinates, undefined);
+    assert.equal(pins[2]?.title, 'Note');
+    assert.equal(pins[3]?.coordinates, undefined);
   });
 
-  it('spreads city-only stops around that city', () => {
+  it('builds a subtitle from the time and city', () => {
     const pins = pinsFromPlaces(
-      [
-        place({ id: 'one', title: 'One', city: 'Rome' }),
-        place({ id: 'two', title: 'Two', city: 'Rome' }),
-        place({ id: 'three', title: 'Three', city: 'Naples', startTime: '13:00' }),
-      ],
+      [place({ id: 'three', title: 'Three', city: 'Naples', startTime: '13:00' })],
       (category) => (category === 'attraction' ? '#8839ef' : '#000'),
     );
 
-    assert.equal(pins[0]?.approximate, true);
-    assert.equal(pins[1]?.approximate, true);
-    assert.notEqual(pins[0]?.coordinates?.latitude, pins[1]?.coordinates?.latitude);
-    assert.ok(Math.abs((pins[0]?.coordinates?.latitude ?? 0) - 41.9028) < 0.05);
-    assert.ok(Math.abs((pins[2]?.coordinates?.latitude ?? 0) - 40.8518) < 0.05);
-    assert.equal(pins[2]?.subtitle, '13:00 · Near Naples');
+    assert.equal(pins[0]?.subtitle, '13:00 · Naples');
+    assert.equal(pins[0]?.coordinates, undefined);
     assert.equal(pins[0]?.color, '#8839ef');
   });
 });

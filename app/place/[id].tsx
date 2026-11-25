@@ -5,10 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryBadge } from '@/components/category-badge';
 import { PlaceStatusActions } from '@/components/place-status-actions';
+import { PointMap } from '@/components/point-map/point-map';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { formatCoordinates, normalizeCoordinates } from '@/utils/coordinates';
+import { regionForPlace } from '@/utils/map-viewport';
 import { findNextStop } from '@/utils/next-stop';
 import { todayIsoDate } from '@/utils/trip-dates';
 
@@ -36,6 +39,7 @@ export default function PlaceDetailScreen() {
   }
 
   const categoryConfig = CATEGORY_CONFIG[place.category];
+  const coordinates = normalizeCoordinates(place.coordinates);
   const d = new Date(place.date + 'T00:00:00');
   const dateLabel = d.toLocaleDateString('en-US', {
     weekday: 'long',
@@ -142,6 +146,24 @@ export default function PlaceDetailScreen() {
             <MaterialIcons name="place" size={16} color={Latte.overlay1} />
             <Text style={styles.infoText}>{place.city}</Text>
           </View>
+
+          {coordinates ? (
+            <View testID="place-location" style={styles.locationBlock}>
+              <View style={styles.infoRow}>
+                <MaterialIcons name="my-location" size={16} color={Latte.blue} />
+                <Text testID="place-coordinates" style={styles.infoText}>
+                  {formatCoordinates(coordinates)}
+                </Text>
+              </View>
+              <View style={styles.locationMap}>
+                <PointMap
+                  testID="place-location-map"
+                  coordinate={coordinates}
+                  region={regionForPlace(place.city, coordinates)}
+                />
+              </View>
+            </View>
+          ) : null}
 
           {isNext ? (
             <View testID="next-stop-badge" style={styles.nextBadge}>
@@ -282,6 +304,17 @@ const styles = StyleSheet.create({
     color: Latte.surface2,
     fontSize: 14,
     marginHorizontal: 2,
+  },
+  locationBlock: {
+    gap: 8,
+  },
+  locationMap: {
+    height: 200,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Latte.surface1,
+    backgroundColor: Latte.mantle,
   },
   nextBadge: {
     alignSelf: 'flex-start',

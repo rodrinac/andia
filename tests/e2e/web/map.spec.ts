@@ -9,9 +9,10 @@ async function createTrip(page: Page, place: string) {
   await expect(page.getByTestId('add-stop-fab')).toBeVisible();
 }
 
-async function addStop(page: Page, name: string) {
+async function addStop(page: Page, name: string, location?: string) {
   await page.getByTestId('add-stop-fab').click();
   await page.getByTestId('place-name-input').fill(name);
+  if (location) await page.getByTestId('location-input').fill(location);
   await page.getByTestId('save-button').click();
   await expect(page.getByTestId('timeline-place').filter({ hasText: name })).toBeVisible();
 }
@@ -31,7 +32,7 @@ async function centerOf(page: Page) {
 
 test('renders a Leaflet map centered on Rome and opens a stop from a pin', async ({ page }) => {
   await createTrip(page, 'Rome');
-  await addStop(page, 'Colosseum');
+  await addStop(page, 'Colosseum', '41.89021, 12.492231');
   await openMap(page);
 
   await expect(page.getByTestId('map-region-label')).toHaveText('Rome');
@@ -44,7 +45,10 @@ test('renders a Leaflet map centered on Rome and opens a stop from a pin', async
   expect(center.longitude).toBeCloseTo(12.4964, 2);
 
   await expect(page.getByTestId('map-pin-list')).toContainText('Colosseum');
-  await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  const marker = page.getByTestId('map-marker');
+  await expect(marker).toHaveCount(1);
+  expect(Number(await marker.getAttribute('data-latitude'))).toBeCloseTo(41.89021, 4);
+  expect(Number(await marker.getAttribute('data-longitude'))).toBeCloseTo(12.492231, 4);
   await expect(page.getByTestId('map-next-stop')).toContainText('Colosseum');
 
   await page.getByTestId('trip-map-canvas').evaluate((node) => {
@@ -62,7 +66,7 @@ test('renders a Leaflet map centered on Rome and opens a stop from a pin', async
     .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
     .toBeCloseTo(12.4964, 2);
 
-  await page.getByTestId('map-marker').click();
+  await marker.click();
   await expect(page.getByTestId('place-title')).toHaveText('Colosseum');
 });
 
@@ -95,7 +99,7 @@ test('frames Rome and Naples together when the trip includes both', async ({ pag
 test('keeps pins and the stop list when map tiles fail', async ({ page }) => {
   await page.route('**/tile.openstreetmap.org/**', (route) => route.abort());
   await createTrip(page, 'Rome');
-  await addStop(page, 'Colosseum');
+  await addStop(page, 'Colosseum', '41.89021, 12.492231');
   await openMap(page);
 
   await expect(page.getByTestId('map-tiles-offline')).toBeVisible();
