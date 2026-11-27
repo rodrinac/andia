@@ -1,9 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Fonts, Latte } from '@/constants/theme';
 import type { TripMapPin } from '@/utils/map-viewport';
+import { pinAccessibilityLabel } from '@/utils/pin-marker';
+
+type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 const isWeb = Platform.OS === 'web';
 
@@ -70,7 +73,7 @@ export function TripMapFrame({
                 key={pin.id}
                 testID="map-pin"
                 accessibilityRole="button"
-                accessibilityLabel={pin.title}
+                accessibilityLabel={pinAccessibilityLabel(pin)}
                 onPress={() => onPinPress?.(pin)}
                 style={({ pressed }) => [
                   styles.row,
@@ -78,9 +81,26 @@ export function TripMapFrame({
                   pressed && styles.rowPressed,
                 ]}
               >
-                <View style={[styles.dot, { backgroundColor: pin.color }]} />
+                <View
+                  style={[
+                    styles.bubble,
+                    { backgroundColor: pin.color },
+                    pin.emphasized && styles.bubbleNext,
+                    pin.status === 'skipped' && styles.bubbleSkipped,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={pin.icon as MaterialIconName}
+                    size={pin.emphasized ? 15 : 13}
+                    color={Latte.white}
+                  />
+                </View>
                 <View style={styles.rowCopy}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
+                  <Text
+                    testID="map-pin-title"
+                    style={[styles.rowTitle, pin.status === 'skipped' && styles.rowTitleSkipped]}
+                    numberOfLines={1}
+                  >
                     {pin.title}
                   </Text>
                   {pin.subtitle ? (
@@ -89,6 +109,9 @@ export function TripMapFrame({
                     </Text>
                   ) : null}
                 </View>
+                {pin.status === 'visited' ? (
+                  <MaterialIcons name="check" size={16} color={Latte.green} />
+                ) : null}
               </Pressable>
             ))
           )}
@@ -236,10 +259,20 @@ const styles = StyleSheet.create({
   rowPressed: {
     opacity: 0.85,
   },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 99,
+  bubble: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bubbleNext: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  bubbleSkipped: {
+    opacity: 0.45,
   },
   rowCopy: {
     flex: 1,
@@ -250,6 +283,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: Latte.text,
+  },
+  rowTitleSkipped: {
+    color: Latte.overlay1,
+    textDecorationLine: 'line-through',
   },
   rowMeta: {
     fontFamily: Fonts.sans,

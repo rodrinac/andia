@@ -216,6 +216,9 @@ export default function AddPlaceModal() {
             return (
               <Pressable
                 key={cat}
+                testID={`category-${cat}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 style={[
                   styles.pill,
                   isSelected && { backgroundColor: config.color + '20', borderColor: config.color },

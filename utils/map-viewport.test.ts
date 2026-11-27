@@ -96,7 +96,7 @@ describe('pinsFromPlaces', () => {
         place({ id: 'note', title: 'Note', city: 'Somewhere', category: 'tip' }),
         place({ id: 'bad', title: 'Bad', coordinates: { latitude: 120, longitude: 12 } }),
       ],
-      () => '#8839ef',
+      () => ({ color: '#8839ef', icon: 'star' }),
     );
 
     assert.equal(pins[0]?.coordinates?.latitude, 41.8986);
@@ -111,11 +111,27 @@ describe('pinsFromPlaces', () => {
   it('builds a subtitle from the time and city', () => {
     const pins = pinsFromPlaces(
       [place({ id: 'three', title: 'Three', city: 'Naples', startTime: '13:00' })],
-      (category) => (category === 'attraction' ? '#8839ef' : '#000'),
+      (category) =>
+        category === 'attraction'
+          ? { color: '#8839ef', icon: 'star' }
+          : { color: '#000000', icon: 'place' },
     );
 
     assert.equal(pins[0]?.subtitle, '13:00 · Naples');
     assert.equal(pins[0]?.coordinates, undefined);
     assert.equal(pins[0]?.color, '#8839ef');
+    assert.equal(pins[0]?.icon, 'star');
+    assert.equal(pins[0]?.status, 'planned');
+  });
+
+  it('keeps visit status and falls back when the category icon is blank', () => {
+    const pins = pinsFromPlaces(
+      [place({ id: 'ate', category: 'food', status: 'visited' })],
+      () => ({ color: '#fe640b', icon: '' }),
+    );
+
+    assert.equal(pins[0]?.status, 'visited');
+    assert.equal(pins[0]?.color, '#fe640b');
+    assert.equal(pins[0]?.icon, 'place');
   });
 });

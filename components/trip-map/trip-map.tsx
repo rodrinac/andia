@@ -3,9 +3,11 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'rea
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { zoomForRegion, type MapRegion } from '@/utils/map-viewport';
+import { appleMarkerSymbol, pinCallout } from '@/utils/pin-marker';
 
 import { TripMapFrame } from './trip-map-frame';
 import type { TripMapHandle, TripMapProps } from './types';
+import { iconForPin, usePinIcons } from './use-pin-icons';
 
 function cameraFor(region: MapRegion) {
   return {
@@ -17,11 +19,6 @@ function cameraFor(region: MapRegion) {
   };
 }
 
-function monogramFor(title: string): string {
-  const letter = title.trim().slice(0, 1).toUpperCase();
-  return letter || '•';
-}
-
 /**
  * Native TripMap. iOS uses Apple Maps and Android uses Google Maps,
  * both through expo-maps. The public props stay the same as the web file.
@@ -30,6 +27,7 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
   { pins, region, regionLabel, onPinPress },
   ref,
 ) {
+  const icons = usePinIcons();
   const appleRef = useRef<AppleMaps.MapView | null>(null);
   const googleRef = useRef<GoogleMaps.MapView | null>(null);
   const regionRef = useRef(region);
@@ -54,7 +52,7 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
                 coordinates: pin.coordinates,
                 title: pin.title,
                 tintColor: pin.color,
-                monogram: monogramFor(pin.title),
+                systemImage: appleMarkerSymbol(pin),
               },
             ]
           : [],
@@ -64,19 +62,22 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
 
   const googleMarkers = useMemo<GoogleMaps.Marker[]>(
     () =>
-      pins.flatMap((pin) =>
-        pin.coordinates
-          ? [
-              {
-                id: pin.id,
-                coordinates: pin.coordinates,
-                title: pin.title,
-                snippet: pin.subtitle,
-              },
-            ]
-          : [],
-      ),
-    [pins],
+      pins.flatMap((pin) => {
+        if (!pin.coordinates) return [];
+        const callout = pinCallout(pin);
+        return [
+          {
+            id: pin.id,
+            coordinates: pin.coordinates,
+            title: callout.title,
+            snippet: callout.snippet,
+            icon: iconForPin(icons, pin),
+            anchor: { x: 0.5, y: 0.5 },
+            zIndex: pin.emphasized ? 3 : pin.status === 'skipped' ? 0 : 1,
+          },
+        ];
+      }),
+    [icons, pins],
   );
 
   function moveTo(target: MapRegion, duration: number) {

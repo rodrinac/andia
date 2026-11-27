@@ -8,12 +8,24 @@ export interface MapRegion extends MapCoordinate {
   longitudeDelta: number;
 }
 
+export type TripMapPinStatus = 'planned' | 'visited' | 'skipped';
+
+export interface PinAppearance {
+  color: string;
+  icon: string;
+}
+
 export interface TripMapPin {
   id: string;
   title: string;
   subtitle?: string;
+  /** Category color from CATEGORY_CONFIG. */
   color: string;
+  /** Material icon name from CATEGORY_CONFIG. */
+  icon: string;
+  status: TripMapPinStatus;
   coordinates?: MapCoordinate;
+  /** True for the next stop. The marker grows and picks up a halo. */
   emphasized?: boolean;
 }
 
@@ -24,6 +36,7 @@ export interface MappablePlace {
   category: string;
   startTime?: string;
   coordinates?: MapCoordinate;
+  status?: TripMapPinStatus;
 }
 
 const ROME: MapCoordinate = { latitude: 41.9028, longitude: 12.4964 };
@@ -144,17 +157,20 @@ export function regionForPlace(city: string, coordinate?: MapCoordinate): MapReg
  */
 export function pinsFromPlaces(
   places: readonly MappablePlace[],
-  colorFor: (category: string) => string,
+  appearanceFor: (category: string) => PinAppearance,
 ): TripMapPin[] {
   return places.map((place) => {
     const coordinates = finiteCoordinate(place.coordinates);
     const subtitle = [place.startTime, place.city].filter(Boolean).join(' · ');
+    const appearance = appearanceFor(place.category);
 
     return {
       id: place.id,
       title: place.title,
       subtitle: subtitle || undefined,
-      color: colorFor(place.category),
+      color: appearance.color,
+      icon: appearance.icon || 'place',
+      status: place.status ?? 'planned',
       coordinates,
     };
   });

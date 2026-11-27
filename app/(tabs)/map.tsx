@@ -8,15 +8,23 @@ import { TripMap } from '@/components/trip-map/trip-map';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type PlaceCategory, type PlacePin } from '@/types/trip';
-import { pinsFromPlaces, regionForDestinations, regionLabel } from '@/utils/map-viewport';
+import {
+  pinsFromPlaces,
+  regionForDestinations,
+  regionLabel,
+  type PinAppearance,
+} from '@/utils/map-viewport';
 import { findNextStop } from '@/utils/next-stop';
 import { todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
 
-function pinColor(category: string): string {
-  if (category in CATEGORY_CONFIG) return CATEGORY_CONFIG[category as PlaceCategory].color;
-  return Latte.mauve;
+function pinAppearance(category: string): PinAppearance {
+  if (category in CATEGORY_CONFIG) {
+    const config = CATEGORY_CONFIG[category as PlaceCategory];
+    return { color: config.color, icon: config.icon };
+  }
+  return { color: Latte.mauve, icon: 'place' };
 }
 
 function NextStopBanner({ place }: { place: PlacePin }) {
@@ -62,7 +70,7 @@ export default function MapScreen() {
   const label = useMemo(() => regionLabel(destinations ?? []), [destinations]);
   const pins = useMemo(
     () =>
-      pinsFromPlaces(places, pinColor).map((pin) => ({
+      pinsFromPlaces(places, pinAppearance).map((pin) => ({
         ...pin,
         emphasized: pin.id === nextStop?.id,
       })),
