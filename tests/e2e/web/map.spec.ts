@@ -47,6 +47,10 @@ test('renders a Leaflet map centered on Rome and opens a stop from a pin', async
   await expect(page.getByTestId('map-pin-list')).toContainText('Colosseum');
   const marker = page.getByTestId('map-marker');
   await expect(marker).toHaveCount(1);
+  await expect(marker).toHaveAttribute('data-color', '#8839ef');
+  await expect(marker).toHaveAttribute('data-icon', 'star');
+  await expect(marker).toHaveAttribute('data-status', 'planned');
+  await expect(marker).toHaveCSS('background-color', 'rgb(136, 57, 239)');
   expect(Number(await marker.getAttribute('data-latitude'))).toBeCloseTo(41.89021, 4);
   expect(Number(await marker.getAttribute('data-longitude'))).toBeCloseTo(12.492231, 4);
   await expect(page.getByTestId('map-next-stop')).toContainText('Colosseum');
@@ -111,3 +115,161 @@ test('keeps pins and the stop list when map tiles fail', async ({ page }) => {
   await page.getByTestId('map-pin').filter({ hasText: 'Colosseum' }).click();
   await expect(page.getByTestId('place-title')).toHaveText('Colosseum');
 });
+
+const CATEGORY_STOPS = [
+  {
+    name: 'Colosseum',
+    category: 'attraction',
+    color: '#8839ef',
+    icon: 'star',
+    location: '41.890210, 12.492231',
+  },
+  {
+    name: 'Hotel Roma',
+    category: 'hostel',
+    color: '#1e66f5',
+    icon: 'hotel',
+    location: '41.906500, 12.479500',
+  },
+  {
+    name: 'Trattoria',
+    category: 'food',
+    color: '#fe640b',
+    icon: 'restaurant',
+    location: '41.898611, 12.476872',
+  },
+  {
+    name: 'Termini',
+    category: 'transit',
+    color: '#179299',
+    icon: 'tram',
+    location: '41.901000, 12.501500',
+  },
+  {
+    name: 'Viewpoint',
+    category: 'photo-spot',
+    color: '#ea76cb',
+    icon: 'photo-camera',
+    location: '41.888900, 12.483200',
+  },
+  {
+    name: 'Gelato tip',
+    category: 'tip',
+    color: '#df8e1d',
+    icon: 'lightbulb',
+    location: '41.895500, 12.470100',
+  },
+] as const;
+
+function markerNamed(page: Page, title: string) {
+  return page.locator(`[data-testid="map-marker"][data-title="${title}"]`);
+}
+
+async function addMappedStop(
+  page: Page,
+  name: string,
+  options: { location?: string; category?: string; time?: string } = {},
+) {
+  await page.getByTestId('add-stop-fab').click();
+  await page.getByTestId('place-name-input').fill(name);
+  if (options.category) await page.getByTestId(`category-${options.category}`).click();
+  if (options.time) await page.getByTestId('start-time-input').fill(options.time);
+  if (options.location) await page.getByTestId('location-input').fill(options.location);
+  await page.getByTestId('save-button').click();
+  await expect(page.getByTestId('timeline-place').filter({ hasText: name })).toBeVisible();
+}
+
+test('colors every coordinated stop by its category and opens that place', async ({ page }) => {
+  await createTrip(page, 'Rome');
+  for (const stop of CATEGORY_STOPS) {
+    await addMappedStop(page, stop.name, { location: stop.location, category: stop.category });
+  }
+  await addStop(page, 'Packing list');
+  await openMap(page);
+
+  await expect(page.getByTestId('map-marker')).toHaveCount(CATEGORY_STOPS.length);
+  await expect(page.getByTestId('map-pin-list')).toContainText('Packing list');
+
+  for (const stop of CATEGORY_STOPS) {
+    const marker = markerNamed(page, stop.name);
+    await expect(marker).toHaveCount(1);
+    await expect(marker).toHaveAttribute('data-color', stop.color);
+    await expect(marker).toHaveAttribute('data-icon', stop.icon);
+    await expect(marker).toHaveCSS('background-color', rgb(stop.color));
+    await expect(marker.locator('svg')).toHaveAttribute('data-icon', stop.icon);
+  }
+
+  const nextBox = await markerNamed(page, 'Colosseum').boundingBox();
+  const laterBox = await markerNamed(page, 'Hotel Roma').boundingBox();
+  expect(nextBox && laterBox && nextBox.width > laterBox.width).toBe(true);
+
+  await markerNamed(page, 'Gelato tip').click();
+  await expect(page.getByTestId('place-title')).toHaveText('Gelato tip');
+});
+
+test('styles visited, skipped, and the next stop as different pins', async ({ page }) => {
+  await createTrip(page, 'Rome');
+  await addMappedStop(page, 'Colosseum', { location: '41.890210, 12.492231', time: '0900' });
+  await addMappedStop(page, 'Forum', {
+    location: '41.892500, 12.485300',
+    category: 'photo-spot',
+    time: '1200',
+  });
+  await addMappedStop(page, 'Trattoria', {
+    location: '41.898611, 12.476872',
+    category: 'food',
+    time: '1500',
+  });
+
+  await openMap(page);
+  await expect(markerNamed(page, 'Colosseum')).toHaveAttribute('data-emphasized', 'true');
+  await expect(markerNamed(page, 'Colosseum')).toHaveAttribute('data-status', 'planned');
+  await expect(markerNamed(page, 'Forum')).toHaveAttribute('data-emphasized', 'false');
+  await expect(markerNamed(page, 'Trattoria')).toHaveAttribute('data-color', '#fe640b');
+
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await page
+    .getByTestId('timeline-stop')
+    .filter({ hasText: 'Colosseum' })
+    .getByTestId('mark-visited')
+    .click();
+  await page
+    .getByTestId('timeline-stop')
+    .filter({ hasText: 'Forum' })
+    .getByTestId('mark-skipped')
+    .click();
+
+  await openMap(page);
+  const visited = markerNamed(page, 'Colosseum');
+  const skipped = markerNamed(page, 'Forum');
+  const next = markerNamed(page, 'Trattoria');
+
+  await expect(visited).toHaveAttribute('data-status', 'visited');
+  await expect(visited).toHaveAttribute('data-emphasized', 'false');
+  await expect(visited).toHaveAttribute('data-icon', 'star');
+  await expect(visited).toHaveAttribute('data-color', '#8839ef');
+  await expect(visited.getByTestId('map-marker-badge')).toBeVisible();
+
+  await expect(skipped).toHaveAttribute('data-status', 'skipped');
+  await expect(skipped).toHaveAttribute('data-icon', 'photo-camera');
+  await expect(skipped).toHaveAttribute('data-color', '#ea76cb');
+  await expect(skipped.getByTestId('map-marker-slash')).toBeVisible();
+  await expect(skipped).toHaveCSS('opacity', '0.5');
+  await expect(page.getByTestId('map-pin-title').filter({ hasText: 'Forum' })).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
+
+  await expect(next).toHaveAttribute('data-emphasized', 'true');
+  await expect(next).toHaveAttribute('data-status', 'planned');
+  await expect(next).toHaveAttribute('data-color', '#fe640b');
+  await expect(next).toHaveCSS('background-color', 'rgb(254, 100, 11)');
+
+  await next.click();
+  await expect(page.getByTestId('place-title')).toHaveText('Trattoria');
+});
+
+function rgb(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
+}

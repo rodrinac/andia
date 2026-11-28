@@ -11,6 +11,7 @@ import {
 import { StyleSheet, View } from 'react-native';
 
 import { zoomForRegion, type TripMapPin } from '@/utils/map-viewport';
+import { pinMarkerHtml } from '@/utils/pin-marker';
 
 import { TripMapFrame } from './trip-map-frame';
 import type { TripMapHandle, TripMapProps } from './types';
@@ -54,6 +55,33 @@ function ensureAndiaCss() {
       background: transparent;
       border: none;
     }
+    .andia-marker-badge {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 14px;
+      height: 14px;
+      border-radius: 99px;
+      background: #40a02b;
+      border: 2px solid #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+    .andia-marker-slash {
+      position: absolute;
+      width: 2px;
+      height: 68%;
+      background: #ffffff;
+      border-radius: 1px;
+      transform: rotate(40deg);
+      pointer-events: none;
+    }
+    .andia-marker svg {
+      display: block;
+      pointer-events: none;
+    }
     .andia-leaflet .leaflet-bottom.leaflet-right {
       margin-right: 58px;
     }
@@ -62,18 +90,13 @@ function ensureAndiaCss() {
 }
 
 function pinIcon(L: LeafletModule, pin: TripMapPin) {
-  const size = pin.emphasized ? 22 : 16;
-  const ring = pin.emphasized
-    ? `box-shadow:0 0 0 4px ${pin.color}55;`
-    : 'box-shadow:0 1px 4px rgba(76,79,105,.35);';
-  const safeId = pin.id.replace(/[^a-zA-Z0-9_-]/g, '');
-  const latitude = pin.coordinates?.latitude ?? '';
-  const longitude = pin.coordinates?.longitude ?? '';
+  if (!pin.coordinates) return L.divIcon({ className: 'andia-pin' });
+  const { html, size } = pinMarkerHtml({ ...pin, coordinates: pin.coordinates });
   return L.divIcon({
     className: 'andia-pin',
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
-    html: `<div data-testid="map-marker" data-pin-id="${safeId}" data-latitude="${latitude}" data-longitude="${longitude}" style="width:${size}px;height:${size}px;border-radius:99px;background:${pin.color};border:2px solid #ffffff;${ring}"></div>`,
+    html,
   });
 }
 
@@ -106,7 +129,10 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
     .map((pin) =>
       [
         pin.id,
+        pin.title,
         pin.color,
+        pin.icon,
+        pin.status,
         pin.emphasized ? '1' : '0',
         pin.coordinates?.latitude ?? '',
         pin.coordinates?.longitude ?? '',
@@ -201,6 +227,7 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
               icon: pinIcon(L, pin),
               keyboard: true,
               title: pin.title,
+              zIndexOffset: pin.emphasized ? 500 : pin.status === 'skipped' ? -100 : 0,
             });
             marker.on('click', () => {
               const latest = pinsRef.current.find((item) => item.id === pin.id);
