@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { zoomForRegion, type TripMapPin } from '@/utils/map-viewport';
+import { zoomForRegion, type MapRegion, type TripMapPin } from '@/utils/map-viewport';
 import { pinMarkerHtml } from '@/utils/pin-marker';
 
 import { TripMapFrame } from './trip-map-frame';
@@ -50,6 +50,8 @@ function ensureAndiaCss() {
       height: 100%;
       width: 100%;
       font-family: Outfit, system-ui, sans-serif;
+      isolation: isolate;
+      z-index: 0;
     }
     .andia-pin.leaflet-div-icon {
       background: transparent;
@@ -82,9 +84,6 @@ function ensureAndiaCss() {
       display: block;
       pointer-events: none;
     }
-    .andia-leaflet .leaflet-bottom.leaflet-right {
-      margin-right: 58px;
-    }
   `;
   document.head.appendChild(style);
 }
@@ -104,6 +103,7 @@ function writeCenter(host: HTMLElement, map: LeafletMap, label: string) {
   const center = map.getCenter();
   host.dataset.latitude = center.lat.toFixed(5);
   host.dataset.longitude = center.lng.toFixed(5);
+  host.dataset.zoom = map.getZoom().toFixed(1);
   host.dataset.regionLabel = label;
   host.setAttribute('aria-label', `Map centered on ${label}`);
 }
@@ -113,13 +113,14 @@ function writeCenter(host: HTMLElement, map: LeafletMap, label: string) {
  * data, so they stay visible when the tile server can't be reached.
  */
 export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  { pins, region, regionLabel, onPinPress },
+  { pins, region, recenterRegion, recenterLabel, regionLabel, floatingCard, onPinPress },
   ref,
 ) {
   const slotRef = useRef<ComponentRef<typeof View> | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const pinsRef = useRef(pins);
   const regionRef = useRef(region);
+  const recenterRegionRef = useRef(recenterRegion ?? region);
   const labelRef = useRef(regionLabel);
   const onPinPressRef = useRef(onPinPress);
   const syncRef = useRef<(() => void) | null>(null);
@@ -144,20 +145,25 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
   useEffect(() => {
     pinsRef.current = pins;
     regionRef.current = region;
+    recenterRegionRef.current = recenterRegion ?? region;
     labelRef.current = regionLabel;
     onPinPressRef.current = onPinPress;
-  }, [onPinPress, pins, region, regionLabel]);
+  }, [onPinPress, pins, recenterRegion, region, regionLabel]);
+
+  function moveTo(target: MapRegion, animate: boolean) {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setView([target.latitude, target.longitude], zoomForRegion(target), { animate });
+  }
 
   useImperativeHandle(
     ref,
     () => ({
       recenter() {
-        const map = mapRef.current;
-        const current = regionRef.current;
-        if (!map) return;
-        map.setView([current.latitude, current.longitude], zoomForRegion(current), {
-          animate: true,
-        });
+        moveTo(recenterRegionRef.current, true);
+      },
+      focusRegion(target: MapRegion) {
+        moveTo(target, true);
       },
     }),
     [],
@@ -280,14 +286,9 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       pins={pins}
       regionLabel={regionLabel}
       tilesUnavailable={tilesUnavailable}
-      onRecenter={() => {
-        const map = mapRef.current;
-        const current = regionRef.current;
-        if (!map) return;
-        map.setView([current.latitude, current.longitude], zoomForRegion(current), {
-          animate: true,
-        });
-      }}
+      recenterLabel={recenterLabel}
+      floatingCard={floatingCard}
+      onRecenter={() => moveTo(recenterRegionRef.current, true)}
       onPinPress={onPinPress}
     >
       <View ref={slotRef} nativeID="andia-trip-map-slot" style={styles.canvas} />

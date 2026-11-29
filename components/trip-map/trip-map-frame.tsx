@@ -1,6 +1,14 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { ComponentProps, ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { Fonts, Latte } from '@/constants/theme';
 import type { TripMapPin } from '@/utils/map-viewport';
@@ -9,6 +17,9 @@ import { pinAccessibilityLabel } from '@/utils/pin-marker';
 type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 const isWeb = Platform.OS === 'web';
+// Below this width the web map stacks above the stop list instead of beside it,
+// so the map and its floating card keep the full width on phones.
+const WEB_SIDE_LIST_MIN_WIDTH = 720;
 
 /**
  * Shared chrome for both map providers: region chip, recenter, and the stop
@@ -18,6 +29,8 @@ export function TripMapFrame({
   pins,
   regionLabel,
   tilesUnavailable,
+  recenterLabel = 'Recenter map',
+  floatingCard,
   onRecenter,
   onPinPress,
   children,
@@ -25,12 +38,20 @@ export function TripMapFrame({
   pins: TripMapPin[];
   regionLabel: string;
   tilesUnavailable: boolean;
+  recenterLabel?: string;
+  floatingCard?: ReactNode;
   onRecenter: () => void;
   onPinPress?: (pin: TripMapPin) => void;
   children: ReactNode;
 }) {
+  const { width } = useWindowDimensions();
+  const sideList = isWeb && width >= WEB_SIDE_LIST_MIN_WIDTH;
+
   return (
-    <View style={[styles.root, isWeb ? styles.rootWeb : styles.rootNative]} testID="trip-map">
+    <View
+      style={[styles.root, isWeb && styles.rootWeb, sideList ? styles.rootRow : styles.rootColumn]}
+      testID="trip-map"
+    >
       <View style={styles.mapPane}>
         {children}
         <View pointerEvents="box-none" style={styles.overlay}>
@@ -47,16 +68,23 @@ export function TripMapFrame({
           <Pressable
             testID="map-recenter"
             accessibilityRole="button"
-            accessibilityLabel="Recenter map"
+            accessibilityLabel={recenterLabel}
             onPress={onRecenter}
             style={({ pressed }) => [styles.recenter, pressed && styles.recenterPressed]}
           >
             <MaterialIcons name="my-location" size={20} color={Latte.mauve} />
           </Pressable>
+          {floatingCard ? (
+            <View pointerEvents="box-none" style={styles.floatingSlot}>
+              <View pointerEvents="box-none" style={isWeb && styles.floatingSlotInnerWeb}>
+                {floatingCard}
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
 
-      <View style={[styles.list, isWeb ? styles.listWeb : styles.listNative]}>
+      <View style={[styles.list, sideList ? styles.listSide : styles.listBelow]}>
         <Text style={styles.listTitle}>Stops</Text>
         <ScrollView
           testID="map-pin-list"
@@ -128,14 +156,16 @@ const styles = StyleSheet.create({
     backgroundColor: Latte.base,
   },
   rootWeb: {
-    flexDirection: 'row',
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Latte.surface0,
     backgroundColor: Latte.white,
   },
-  rootNative: {
+  rootRow: {
+    flexDirection: 'row',
+  },
+  rootColumn: {
     flexDirection: 'column',
   },
   mapPane: {
@@ -151,6 +181,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
+    zIndex: 10,
   },
   chip: {
     position: 'absolute',
@@ -171,9 +202,9 @@ const styles = StyleSheet.create({
   },
   offline: {
     position: 'absolute',
-    top: 52,
+    top: 54,
     left: 12,
-    right: 64,
+    right: 68,
     backgroundColor: Latte.white,
     borderRadius: 14,
     borderWidth: 1,
@@ -190,7 +221,7 @@ const styles = StyleSheet.create({
   recenter: {
     position: 'absolute',
     right: 12,
-    bottom: 12,
+    top: 12,
     width: 44,
     height: 44,
     borderRadius: 14,
@@ -199,19 +230,35 @@ const styles = StyleSheet.create({
     borderColor: Latte.surface0,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: Latte.text,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
   },
   recenterPressed: {
     opacity: 0.85,
+  },
+  floatingSlot: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 12,
+  },
+  floatingSlotInnerWeb: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'flex-start',
   },
   list: {
     backgroundColor: Latte.white,
     borderColor: Latte.surface0,
   },
-  listNative: {
+  listBelow: {
     maxHeight: 240,
     borderTopWidth: 1,
   },
-  listWeb: {
+  listSide: {
     width: 300,
     borderLeftWidth: 1,
   },
