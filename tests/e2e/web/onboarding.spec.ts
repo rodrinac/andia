@@ -40,35 +40,36 @@ test('keeps the wordmark and tagline above the onboarding card', async ({ page }
   }
 });
 
-test('keeps the onboarding glow soft and inside the content column', async ({ page }) => {
+test('keeps the onboarding glow soft and inside the content area', async ({ page }) => {
   for (const width of [375, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
 
     const glow = page.getByTestId('onboarding-glow');
     const clip = page.getByTestId('onboarding-glow-clip');
-    const sidebar = page.getByRole('tablist');
+    const topNav = page.getByRole('tablist');
 
     await expect(glow).toBeVisible();
     await expect(clip).toBeVisible();
-    await expect(sidebar).toBeVisible();
+    await expect(topNav).toBeVisible();
 
     const glowBox = await glow.boundingBox();
     const clipBox = await clip.boundingBox();
-    const sidebarBox = await sidebar.boundingBox();
+    const topNavBox = await topNav.boundingBox();
 
     expect(glowBox, `glow box at ${width}px`).not.toBeNull();
     expect(clipBox, `glow clip box at ${width}px`).not.toBeNull();
-    expect(sidebarBox, `sidebar box at ${width}px`).not.toBeNull();
-    if (!glowBox || !clipBox || !sidebarBox) continue;
+    expect(topNavBox, `top nav box at ${width}px`).not.toBeNull();
+    if (!glowBox || !clipBox || !topNavBox) continue;
 
-    const contentLeft = sidebarBox.x + sidebarBox.width;
-    expect(clipBox.x, `clip stays right of the sidebar at ${width}px`).toBeGreaterThanOrEqual(
-      contentLeft - 1,
+    const contentTop = topNavBox.y + topNavBox.height;
+    expect(clipBox.y, `clip stays below the top nav at ${width}px`).toBeGreaterThanOrEqual(
+      contentTop - 1,
     );
-    expect(glowBox.x, `glow stays right of the sidebar at ${width}px`).toBeGreaterThanOrEqual(
-      contentLeft - 1,
+    expect(glowBox.y, `glow stays below the top nav at ${width}px`).toBeGreaterThanOrEqual(
+      contentTop - 1,
     );
+    expect(glowBox.x, `glow stays inside left edge at ${width}px`).toBeGreaterThanOrEqual(-1);
     expect(
       glowBox.x + glowBox.width,
       `glow stays inside the viewport at ${width}px`,

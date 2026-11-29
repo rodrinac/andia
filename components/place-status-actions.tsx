@@ -1,14 +1,14 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Latte } from '@/constants/theme';
+import { Colors, Latte } from '@/constants/theme';
 import type { PlaceStatus } from '@/types/trip';
 
 interface PlaceStatusActionsProps {
   status: PlaceStatus;
   placeTitle: string;
   onChange: (status: PlaceStatus) => void;
-  /** Tighter chips for the timeline card. The place screen uses the roomier ones. */
+  /** Quiet icon-only circular toggles for flat timeline rows. Place detail uses labeled pills. */
   compact?: boolean;
 }
 
@@ -79,7 +79,14 @@ function StatusButton({
   accessibilityLabel: string;
   onPress: () => void;
 }) {
-  const color = selected ? (tone === 'visited' ? Latte.green : Latte.subtext0) : Latte.subtext0;
+  const theme = Colors.light;
+  const color = selected
+    ? tone === 'visited'
+      ? Latte.green
+      : theme.text
+    : compact
+      ? theme.sectionHeader
+      : Latte.subtext0;
 
   return (
     <Pressable
@@ -90,24 +97,25 @@ function StatusButton({
       hitSlop={6}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.button,
-        compact && styles.buttonCompact,
-        selected && tone === 'visited' && styles.buttonVisited,
-        selected && tone === 'skipped' && styles.buttonSkipped,
+        compact ? styles.compactButton : styles.button,
+        compact && { backgroundColor: theme.canvasMuted },
+        selected && tone === 'visited' && (compact ? styles.compactVisited : styles.buttonVisited),
+        selected && tone === 'skipped' && (compact ? styles.compactSkipped : styles.buttonSkipped),
         pressed && styles.buttonPressed,
       ]}
     >
-      <MaterialIcons name={icon} size={compact ? 14 : 16} color={color} />
-      <Text
-        style={[
-          styles.label,
-          compact && styles.labelCompact,
-          selected && tone === 'visited' && styles.labelVisited,
-          selected && tone === 'skipped' && styles.labelSkipped,
-        ]}
-      >
-        {label}
-      </Text>
+      <MaterialIcons name={icon} size={compact ? 15 : 16} color={color} />
+      {compact ? null : (
+        <Text
+          style={[
+            styles.label,
+            selected && tone === 'visited' && styles.labelVisited,
+            selected && tone === 'skipped' && styles.labelSkipped,
+          ]}
+        >
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -119,6 +127,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   rowCompact: {
+    flexWrap: 'nowrap',
     gap: 6,
   },
   button: {
@@ -132,10 +141,18 @@ const styles = StyleSheet.create({
     borderColor: Latte.surface1,
     backgroundColor: Latte.white,
   },
-  buttonCompact: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    gap: 4,
+  compactButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactVisited: {
+    backgroundColor: Latte.green + '24',
+  },
+  compactSkipped: {
+    backgroundColor: Latte.surface0,
   },
   buttonVisited: {
     backgroundColor: Latte.green + '18',
@@ -146,15 +163,12 @@ const styles = StyleSheet.create({
     borderColor: Latte.overlay0,
   },
   buttonPressed: {
-    opacity: 0.8,
+    opacity: 0.72,
   },
   label: {
     fontSize: 13,
     fontWeight: '700',
     color: Latte.subtext0,
-  },
-  labelCompact: {
-    fontSize: 12,
   },
   labelVisited: {
     color: Latte.green,
