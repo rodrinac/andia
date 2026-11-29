@@ -65,10 +65,10 @@ test('renders a Leaflet map centered on Rome and opens a stop from a pin', async
   await page.getByTestId('map-recenter').click();
   await expect
     .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
-    .toBeCloseTo(41.9028, 2);
+    .toBeCloseTo(41.89021, 2);
   await expect
     .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
-    .toBeCloseTo(12.4964, 2);
+    .toBeCloseTo(12.492231, 2);
 
   await marker.click();
   await expect(page.getByTestId('place-title')).toHaveText('Colosseum');
@@ -269,7 +269,116 @@ test('styles visited, skipped, and the next stop as different pins', async ({ pa
   await expect(page.getByTestId('place-title')).toHaveText('Trattoria');
 });
 
+test('floating next-stop card centers on the stop, opens details, and recenter fits the day route', async ({
+  page,
+}) => {
+  await createTrip(page, 'Rome');
+  await addMappedStop(page, 'Colosseum', {
+    location: '41.890210, 12.492231',
+    category: 'attraction',
+    time: '0900',
+  });
+  await addMappedStop(page, 'Trattoria', {
+    location: '41.906500, 12.470100',
+    category: 'food',
+    time: '1300',
+  });
+
+  await openMap(page);
+
+  const card = page.getByTestId('map-next-stop');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Colosseum');
+  await expect(card).toContainText('09:00');
+  await expect(card).toContainText('Attraction');
+
+  await page.getByTestId('trip-map-canvas').evaluate((node) => {
+    (node as HTMLElement & { __andiaPan?: (x: number, y: number) => void }).__andiaPan?.(360, 80);
+  });
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .not.toBeCloseTo(12.492231, 2);
+
+  await page.getByTestId('map-next-stop-focus').click();
+  await expect(page.getByTestId('place-title')).toHaveCount(0);
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(41.89021, 3);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(12.492231, 3);
+
+  await page.getByTestId('map-recenter').click();
+  const routeMidLat = (41.89021 + 41.9065) / 2;
+  const routeMidLng = (12.492231 + 12.4701) / 2;
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(routeMidLat, 3);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(routeMidLng, 3);
+
+  await page.getByTestId('map-next-stop-details').click();
+  await expect(page.getByTestId('place-title')).toHaveText('Colosseum');
+});
+
+test('handles unpinned next stops and shows an all-done card when all stops are completed', async ({
+  page,
+}) => {
+  await createTrip(page, 'Rome');
+  await addMappedStop(page, 'Packing list', { category: 'tip', time: '0800' });
+
+  await openMap(page);
+
+  const card = page.getByTestId('map-next-stop');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Packing list');
+  await expect(card).toContainText('08:00');
+  await expect(card).toContainText('Tip / Note');
+  await expect(page.getByTestId('map-next-stop-no-coords')).toBeVisible();
+  await expect(page.getByTestId('map-next-stop-focus')).toBeDisabled();
+
+  await page.getByTestId('trip-map-canvas').evaluate((node) => {
+    (node as HTMLElement & { __andiaPan?: (x: number, y: number) => void }).__andiaPan?.(320, 40);
+  });
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .not.toBeCloseTo(12.4964, 2);
+
+  await page.getByTestId('map-recenter').click();
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(41.9028, 2);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(12.4964, 2);
+
+  await page.getByTestId('map-next-stop-details').click();
+  const placeScreen = page.getByTestId('place-screen');
+  await expect(placeScreen.getByTestId('place-title')).toHaveText('Packing list');
+  await placeScreen.getByTestId('mark-visited').click();
+  await page.getByTestId('place-back-button').click();
+
+  await expect(page.getByTestId('map-next-stop')).toHaveCount(0);
+  await expect(page.getByTestId('map-all-done')).toBeVisible();
+  await expect(page.getByTestId('map-all-done')).toContainText('All stops wrapped up');
+  await expect(page.getByTestId('map-all-done')).toContainText('1 visited');
+});
+
 function rgb(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
 }
+
+test('keeps the map and next-stop card full width on a phone-sized screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createTrip(page, 'Rome');
+  await addStop(page, 'Colosseum', '41.89021, 12.492231');
+  await openMap(page);
+
+  const canvasBox = await page.getByTestId('trip-map-canvas').boundingBox();
+  expect(canvasBox?.width ?? 0).toBeGreaterThan(200);
+  await expect(page.getByTestId('map-next-stop')).toBeInViewport();
+  await expect(page.getByTestId('map-next-stop-details')).toBeInViewport();
+  await expect(page.getByTestId('map-pin-list')).toContainText('Colosseum');
+});

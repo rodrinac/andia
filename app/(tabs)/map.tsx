@@ -1,20 +1,21 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NextStopCard } from '@/components/trip-map/next-stop-card';
 import { TripMap } from '@/components/trip-map/trip-map';
+import type { TripMapHandle } from '@/components/trip-map/types';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
-import { CATEGORY_CONFIG, type PlaceCategory, type PlacePin } from '@/types/trip';
+import { CATEGORY_CONFIG, type PlaceCategory } from '@/types/trip';
+import { nextStopCardState, recenterTarget } from '@/utils/map-camera';
 import {
   pinsFromPlaces,
   regionForDestinations,
   regionLabel,
   type PinAppearance,
 } from '@/utils/map-viewport';
-import { findNextStop } from '@/utils/next-stop';
 import { todayIsoDate } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
@@ -27,46 +28,32 @@ function pinAppearance(category: string): PinAppearance {
   return { color: Latte.mauve, icon: 'place' };
 }
 
-function NextStopBanner({ place }: { place: PlacePin }) {
-  const router = useRouter();
-  const when = [place.startTime, place.city].filter(Boolean).join(' · ');
-
-  return (
-    <Pressable
-      testID="map-next-stop"
-      accessibilityRole="button"
-      accessibilityLabel={`Up next: ${place.title}`}
-      onPress={() => router.push(`/place/${place.id}`)}
-      style={({ pressed }) => [styles.nextCard, pressed && styles.nextCardPressed]}
-    >
-      <View style={styles.nextIcon}>
-        <MaterialIcons name="near-me" size={18} color={Latte.mauve} />
-      </View>
-      <View style={styles.nextCopy}>
-        <Text style={styles.nextKicker}>Up next</Text>
-        <Text style={styles.nextTitle} numberOfLines={1}>
-          {place.title}
-        </Text>
-        {when ? <Text style={styles.nextMeta}>{when}</Text> : null}
-      </View>
-      <MaterialIcons name="chevron-right" size={22} color={Latte.overlay1} />
-    </Pressable>
-  );
-}
-
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const mapRef = useRef<TripMapHandle | null>(null);
   const { state } = useTripStore();
   const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
   const destinations = activeTrip?.destinations;
+  const today = todayIsoDate();
 
   const places = useMemo(
     () => state.places.filter((place) => place.tripId === state.activeTripId),
     [state.places, state.activeTripId],
   );
-  const nextStop = findNextStop(places, todayIsoDate());
+  const cardState = useMemo(() => nextStopCardState(places, today), [places, today]);
+  const nextStop = cardState.kind === 'next' ? cardState.place : null;
   const region = useMemo(() => regionForDestinations(destinations ?? []), [destinations]);
+  const recenter = useMemo(
+    () =>
+      recenterTarget({
+        places,
+        destinations: destinations ?? [],
+        nextStop,
+        today,
+      }),
+    [destinations, nextStop, places, today],
+  );
   const label = useMemo(() => regionLabel(destinations ?? []), [destinations]);
   const pins = useMemo(
     () =>
@@ -76,6 +63,16 @@ export default function MapScreen() {
       })),
     [nextStop?.id, places],
   );
+
+  const floatingCard =
+    cardState.kind === 'next' || cardState.kind === 'all-done' ? (
+      <NextStopCard
+        state={cardState}
+        today={today}
+        onCenter={(target) => mapRef.current?.focusRegion(target)}
+        onOpenDetails={(place) => router.push(`/place/${place.id}`)}
+      />
+    ) : null;
 
   return (
     <View
@@ -91,12 +88,15 @@ export default function MapScreen() {
           <Text style={styles.webSubtitle}>Pins for Rome, Naples, and the stops in between</Text>
         </View>
       ) : null}
-      {nextStop ? <NextStopBanner place={nextStop} /> : null}
       <View style={styles.mapSlot}>
         <TripMap
+          ref={mapRef}
           pins={pins}
           region={region}
+          recenterRegion={recenter.region}
+          recenterLabel={recenter.accessibilityLabel}
           regionLabel={label}
+          floatingCard={floatingCard}
           onPinPress={(pin) => router.push(`/place/${pin.id}`)}
         />
       </View>
@@ -135,51 +135,5 @@ const styles = StyleSheet.create({
   mapSlot: {
     flex: 1,
     minHeight: 0,
-  },
-  nextCard: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: Latte.mauve,
-    backgroundColor: Latte.mauve + '10',
-  },
-  nextCardPressed: {
-    opacity: 0.88,
-  },
-  nextIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Latte.white,
-  },
-  nextCopy: {
-    flex: 1,
-    gap: 1,
-  },
-  nextKicker: {
-    fontFamily: Fonts.sans,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: Latte.mauve,
-  },
-  nextTitle: {
-    fontFamily: Fonts.sans,
-    fontSize: 16,
-    fontWeight: '700',
-    color: Latte.text,
-  },
-  nextMeta: {
-    fontFamily: Fonts.sans,
-    fontSize: 13,
-    color: Latte.subtext0,
   },
 });

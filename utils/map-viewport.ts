@@ -131,7 +131,7 @@ export function zoomForRegion(region: MapRegion): number {
   return Math.round(Math.min(16, Math.max(4, zoom)) * 10) / 10;
 }
 
-function finiteCoordinate(value: MapCoordinate | undefined): MapCoordinate | undefined {
+export function finiteCoordinate(value: MapCoordinate | undefined): MapCoordinate | undefined {
   if (!value) return undefined;
   if (!Number.isFinite(value.latitude) || !Number.isFinite(value.longitude)) return undefined;
   if (value.latitude < -90 || value.latitude > 90) return undefined;

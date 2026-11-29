@@ -24,21 +24,23 @@ function cameraFor(region: MapRegion) {
  * both through expo-maps. The public props stay the same as the web file.
  */
 export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  { pins, region, regionLabel, onPinPress },
+  { pins, region, recenterRegion, recenterLabel, regionLabel, floatingCard, onPinPress },
   ref,
 ) {
   const icons = usePinIcons();
   const appleRef = useRef<AppleMaps.MapView | null>(null);
   const googleRef = useRef<GoogleMaps.MapView | null>(null);
   const regionRef = useRef(region);
+  const recenterRegionRef = useRef(recenterRegion ?? region);
   const pinsRef = useRef(pins);
   const onPinPressRef = useRef(onPinPress);
 
   useEffect(() => {
     regionRef.current = region;
+    recenterRegionRef.current = recenterRegion ?? region;
     pinsRef.current = pins;
     onPinPressRef.current = onPinPress;
-  }, [onPinPress, pins, region]);
+  }, [onPinPress, pins, recenterRegion, region]);
 
   const camera = useMemo(() => cameraFor(region), [region]);
 
@@ -95,7 +97,10 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
     ref,
     () => ({
       recenter() {
-        moveTo(regionRef.current, 280);
+        moveTo(recenterRegionRef.current, 280);
+      },
+      focusRegion(target: MapRegion) {
+        moveTo(target, 280);
       },
     }),
     [],
@@ -146,7 +151,9 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       pins={pins}
       regionLabel={regionLabel}
       tilesUnavailable={false}
-      onRecenter={() => moveTo(regionRef.current, 280)}
+      recenterLabel={recenterLabel}
+      floatingCard={floatingCard}
+      onRecenter={() => moveTo(recenterRegionRef.current, 280)}
       onPinPress={onPinPress}
     >
       <View
