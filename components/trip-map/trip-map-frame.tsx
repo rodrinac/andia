@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Platform,
   Pressable,
@@ -10,20 +10,18 @@ import {
   View,
 } from 'react-native';
 
-import { Fonts, Latte } from '@/constants/theme';
+import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import type { TripMapPin } from '@/utils/map-viewport';
 import { pinAccessibilityLabel } from '@/utils/pin-marker';
 
 type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 const isWeb = Platform.OS === 'web';
-// Below this width the web map stacks above the stop list instead of beside it,
-// so the map and its floating card keep the full width on phones.
-const WEB_SIDE_LIST_MIN_WIDTH = 720;
 
 /**
- * Shared chrome for both map providers: region chip, recenter, and the stop
- * list. The list is trip data, so it stays up when map tiles cannot load.
+ * Shared chrome for both map providers: rounded map surface, region chip, recenter,
+ * and a quiet collapsible sectioned stop list. The list is trip data, so it stays
+ * available even when map tiles cannot load.
  */
 export function TripMapFrame({
   pins,
@@ -45,22 +43,28 @@ export function TripMapFrame({
   children: ReactNode;
 }) {
   const { width } = useWindowDimensions();
-  const sideList = isWeb && width >= WEB_SIDE_LIST_MIN_WIDTH;
+  const sideList = width >= Layout.desktopBreakpoint;
+  const [stopsCollapsed, setStopsCollapsed] = useState(false);
+  const theme = Colors.light;
 
   return (
     <View
-      style={[styles.root, isWeb && styles.rootWeb, sideList ? styles.rootRow : styles.rootColumn]}
+      style={[
+        styles.root,
+        { backgroundColor: theme.canvas },
+        sideList ? styles.rootRow : styles.rootColumn,
+      ]}
       testID="trip-map"
     >
-      <View style={styles.mapPane}>
+      <View style={[styles.mapPane, { backgroundColor: theme.canvasMuted }]}>
         {children}
         <View pointerEvents="box-none" style={styles.overlay}>
           <View style={styles.chip} testID="map-region-label">
-            <Text style={styles.chipText}>{regionLabel}</Text>
+            <Text style={[styles.chipText, { color: theme.text }]}>{regionLabel}</Text>
           </View>
           {tilesUnavailable ? (
             <View style={styles.offline} testID="map-tiles-offline" accessibilityRole="text">
-              <Text style={styles.offlineText}>
+              <Text style={[styles.offlineText, { color: theme.muted }]}>
                 Map tiles are unavailable. Your stops are still listed.
               </Text>
             </View>
@@ -70,9 +74,9 @@ export function TripMapFrame({
             accessibilityRole="button"
             accessibilityLabel={recenterLabel}
             onPress={onRecenter}
-            style={({ pressed }) => [styles.recenter, pressed && styles.recenterPressed]}
+            style={({ pressed }) => [styles.recenter, pressed && styles.pressed]}
           >
-            <MaterialIcons name="my-location" size={20} color={Latte.mauve} />
+            <MaterialIcons name="my-location" size={20} color={theme.pillText} />
           </Pressable>
           {floatingCard ? (
             <View pointerEvents="box-none" style={styles.floatingSlot}>
@@ -84,66 +88,95 @@ export function TripMapFrame({
         </View>
       </View>
 
-      <View style={[styles.list, sideList ? styles.listSide : styles.listBelow]}>
-        <Text style={styles.listTitle}>Stops</Text>
-        <ScrollView
-          testID="map-pin-list"
-          style={styles.listScroll}
-          contentContainerStyle={styles.listContent}
+      <View
+        style={[
+          styles.list,
+          sideList
+            ? styles.listSide
+            : stopsCollapsed
+              ? styles.listBelowCollapsed
+              : styles.listBelow,
+        ]}
+      >
+        <Pressable
+          testID="map-stops-header"
+          accessibilityRole="button"
+          accessibilityLabel="Stops"
+          accessibilityState={{ expanded: !stopsCollapsed }}
+          aria-expanded={!stopsCollapsed}
+          onPress={() => setStopsCollapsed((current) => !current)}
+          style={({ pressed }) => [styles.sectionHeader, pressed && styles.pressed]}
         >
-          {pins.length === 0 ? (
-            <Text style={styles.empty}>
-              No stops yet. New ones show up here even without a map connection.
-            </Text>
-          ) : (
-            pins.map((pin) => (
-              <Pressable
-                key={pin.id}
-                testID="map-pin"
-                accessibilityRole="button"
-                accessibilityLabel={pinAccessibilityLabel(pin)}
-                onPress={() => onPinPress?.(pin)}
-                style={({ pressed }) => [
-                  styles.row,
-                  pin.emphasized && styles.rowNext,
-                  pressed && styles.rowPressed,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.bubble,
-                    { backgroundColor: pin.color },
-                    pin.emphasized && styles.bubbleNext,
-                    pin.status === 'skipped' && styles.bubbleSkipped,
+          <View style={styles.sectionHeaderLeft}>
+            <Text style={[styles.listTitle, { color: theme.sectionHeader }]}>Stops</Text>
+            <View style={stopsCollapsed ? styles.chevronCollapsed : styles.chevronExpanded}>
+              <MaterialIcons name="keyboard-arrow-down" size={18} color={theme.sectionHeader} />
+            </View>
+          </View>
+          {pins.length > 0 ? (
+            <Text style={[styles.countLabel, { color: theme.sectionHeader }]}>{pins.length}</Text>
+          ) : null}
+        </Pressable>
+
+        {stopsCollapsed ? null : (
+          <ScrollView
+            testID="map-pin-list"
+            style={styles.listScroll}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {pins.length === 0 ? (
+              <Text style={[styles.empty, { color: theme.muted }]}>
+                No stops yet. New ones show up here even without a map connection.
+              </Text>
+            ) : (
+              pins.map((pin) => (
+                <Pressable
+                  key={pin.id}
+                  testID="map-pin"
+                  accessibilityRole="button"
+                  accessibilityLabel={pinAccessibilityLabel(pin)}
+                  onPress={() => onPinPress?.(pin)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    pin.emphasized && { backgroundColor: theme.subtleAccent },
+                    pressed && { backgroundColor: theme.rowHover },
                   ]}
                 >
-                  <MaterialIcons
-                    name={pin.icon as MaterialIconName}
-                    size={pin.emphasized ? 15 : 13}
-                    color={Latte.white}
-                  />
-                </View>
-                <View style={styles.rowCopy}>
-                  <Text
-                    testID="map-pin-title"
-                    style={[styles.rowTitle, pin.status === 'skipped' && styles.rowTitleSkipped]}
-                    numberOfLines={1}
-                  >
-                    {pin.title}
-                  </Text>
-                  {pin.subtitle ? (
-                    <Text style={styles.rowMeta} numberOfLines={1}>
-                      {pin.subtitle}
+                  <View style={[styles.iconWrap, pin.status === 'skipped' && styles.iconSkipped]}>
+                    <MaterialIcons
+                      name={pin.icon as MaterialIconName}
+                      size={18}
+                      color={pin.status === 'skipped' ? Latte.overlay0 : pin.color}
+                    />
+                  </View>
+                  <View style={styles.rowCopy}>
+                    <Text
+                      testID="map-pin-title"
+                      style={[
+                        styles.rowTitle,
+                        { color: theme.text },
+                        pin.emphasized && styles.rowTitleNext,
+                        pin.status === 'skipped' && styles.rowTitleSkipped,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {pin.title}
                     </Text>
+                    {pin.subtitle ? (
+                      <Text style={[styles.rowMeta, { color: theme.muted }]} numberOfLines={1}>
+                        {pin.subtitle}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {pin.status === 'visited' ? (
+                    <MaterialIcons name="check" size={16} color={Latte.green} />
                   ) : null}
-                </View>
-                {pin.status === 'visited' ? (
-                  <MaterialIcons name="check" size={16} color={Latte.green} />
-                ) : null}
-              </Pressable>
-            ))
-          )}
-        </ScrollView>
+                </Pressable>
+              ))
+            )}
+          </ScrollView>
+        )}
       </View>
     </View>
   );
@@ -153,27 +186,22 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: Latte.base,
-  },
-  rootWeb: {
-    borderRadius: 24,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: Latte.surface0,
-    backgroundColor: Latte.white,
   },
   rootRow: {
     flexDirection: 'row',
+    gap: 18,
   },
   rootColumn: {
     flexDirection: 'column',
+    gap: 10,
   },
   mapPane: {
     flex: 1,
     minHeight: 240,
     minWidth: 0,
     position: 'relative',
-    backgroundColor: Latte.mantle,
+    borderRadius: 20,
+    overflow: 'hidden',
   },
   overlay: {
     position: 'absolute',
@@ -187,28 +215,23 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     left: 12,
-    backgroundColor: Latte.white,
+    backgroundColor: 'rgba(239, 241, 245, 0.94)',
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
   },
   chipText: {
     fontFamily: Fonts.sans,
     fontSize: 13,
-    fontWeight: '700',
-    color: Latte.text,
+    fontWeight: '600',
   },
   offline: {
     position: 'absolute',
-    top: 54,
+    top: 52,
     left: 12,
     right: 68,
-    backgroundColor: Latte.white,
+    backgroundColor: 'rgba(239, 241, 245, 0.95)',
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -216,28 +239,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
-    color: Latte.subtext0,
   },
   recenter: {
     position: 'absolute',
     right: 12,
     top: 12,
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: Latte.white,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(239, 241, 245, 0.94)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Latte.text,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 3,
   },
-  recenterPressed: {
-    opacity: 0.85,
+  pressed: {
+    opacity: 0.72,
   },
   floatingSlot: {
     position: 'absolute',
@@ -251,42 +266,58 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   list: {
-    backgroundColor: Latte.white,
-    borderColor: Latte.surface0,
+    minHeight: 0,
   },
   listBelow: {
-    maxHeight: 240,
-    borderTopWidth: 1,
+    maxHeight: 230,
+  },
+  listBelowCollapsed: {
+    flexGrow: 0,
   },
   listSide: {
-    width: 300,
-    borderLeftWidth: 1,
+    width: 280,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+  },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   listTitle: {
     fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  chevronExpanded: {
+    transform: [{ rotate: '0deg' }],
+  },
+  chevronCollapsed: {
+    transform: [{ rotate: '-90deg' }],
+  },
+  countLabel: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: Latte.overlay1,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 6,
+    fontWeight: '500',
   },
   listScroll: {
     flex: 1,
   },
   listContent: {
-    paddingHorizontal: 10,
-    paddingBottom: 12,
-    gap: 6,
+    paddingBottom: 8,
+    gap: 2,
   },
   empty: {
     fontFamily: Fonts.sans,
-    fontSize: 14,
-    lineHeight: 20,
-    color: Latte.subtext0,
-    paddingHorizontal: 6,
+    fontSize: 13,
+    lineHeight: 19,
+    paddingHorizontal: 4,
     paddingVertical: 8,
   },
   row: {
@@ -294,42 +325,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 8,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'transparent',
+    paddingVertical: 9,
+    borderRadius: 10,
   },
-  rowNext: {
-    borderColor: Latte.mauve,
-    backgroundColor: Latte.mauve + '10',
-  },
-  rowPressed: {
-    opacity: 0.85,
-  },
-  bubble: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  iconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bubbleNext: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-  },
-  bubbleSkipped: {
+  iconSkipped: {
     opacity: 0.45,
   },
   rowCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 1,
   },
   rowTitle: {
     fontFamily: Fonts.sans,
     fontSize: 15,
-    fontWeight: '700',
-    color: Latte.text,
+    fontWeight: '500',
+  },
+  rowTitleNext: {
+    fontWeight: '600',
   },
   rowTitleSkipped: {
     color: Latte.overlay1,
@@ -338,6 +358,5 @@ const styles = StyleSheet.create({
   rowMeta: {
     fontFamily: Fonts.sans,
     fontSize: 12,
-    color: Latte.subtext0,
   },
 });

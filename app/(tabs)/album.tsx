@@ -1,138 +1,128 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Fonts, Latte } from '@/constants/theme';
-
-const isWeb = Platform.OS === 'web';
+import { Colors, Fonts, Layout } from '@/constants/theme';
+import { useTripStore } from '@/store/trip-store';
 
 export default function AlbumScreen() {
-  if (isWeb) {
-    return (
-      <View style={styles.webScreen}>
-        <View style={styles.webHeader}>
-          <Text style={styles.webTitle}>Album</Text>
-          <Text style={styles.webSubtitle}>Place-based memories, ready to curate</Text>
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= Layout.desktopBreakpoint;
+  const theme = Colors.light;
+  const { state } = useTripStore();
+  const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
+
+  return (
+    <View
+      style={[styles.screen, { backgroundColor: theme.canvas }, isDesktop && styles.screenDesktop]}
+    >
+      <View style={[styles.inner, isDesktop && styles.innerDesktop]}>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: theme.sectionHeader }]}>
+            {activeTrip ? `${activeTrip.title} · Memories` : 'Memories'}
+          </Text>
+          <MaterialIcons name="keyboard-arrow-down" size={18} color={theme.sectionHeader} />
         </View>
-        <View style={styles.webBody}>
-          <View style={styles.webCard}>
-            <View style={styles.webIconWrap}>
-              <MaterialIcons
-                name="photo-library"
-                size={36}
-                color={Latte.peach}
-                accessibilityLabel="Photo library icon"
-              />
-            </View>
-            <Text style={styles.webCardTitle}>Coming in the next milestone ✨</Text>
-            <Text style={styles.webCardHint}>
-              Memories grouped by stop will land here, with export-ready layouts for the trip
-              afterglow.
+
+        <View
+          style={[
+            styles.surface,
+            isDesktop && styles.surfaceDesktop,
+            { backgroundColor: theme.canvasMuted },
+          ]}
+        >
+          <View style={[styles.iconWrap, { backgroundColor: theme.pill }]}>
+            <MaterialIcons
+              name="photo-library"
+              size={28}
+              color={theme.pillIcon}
+              accessibilityLabel="Photo library icon"
+            />
+          </View>
+          <View style={[styles.copy, isDesktop && styles.copyDesktop]}>
+            <Text style={[styles.title, { color: theme.text }]}>Coming in the next milestone</Text>
+            <Text style={[styles.hint, isDesktop && styles.hintDesktop, { color: theme.muted }]}>
+              Place-based memories grouped by stop will land here, with export-ready layouts for
+              your trip afterglow.
             </Text>
           </View>
         </View>
       </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.iconWrap}>
-        <MaterialIcons
-          name="photo-library"
-          size={64}
-          color={Latte.surface1}
-          accessibilityLabel="Photo library icon"
-        />
-      </View>
-      <Text style={styles.title}>Album</Text>
-      <Text style={styles.subtitle}>Coming in the next milestone ✨</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    backgroundColor: Latte.base,
+    paddingHorizontal: 16,
+    paddingTop: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+  },
+  screenDesktop: {
     paddingHorizontal: 28,
+    paddingTop: 12,
   },
-  iconWrap: {
+  inner: {
+    width: '100%',
+    gap: 10,
+  },
+  innerDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 4,
   },
-  title: {
-    fontSize: 20,
+  sectionTitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
     fontWeight: '600',
-    color: Latte.text,
-    fontFamily: Fonts.serif,
+    letterSpacing: 0.1,
   },
-  subtitle: {
-    fontSize: 14,
-    color: Latte.overlay0,
-    fontFamily: Fonts.sans,
-  },
-  webScreen: {
-    flex: 1,
-    backgroundColor: Latte.base,
-    paddingHorizontal: 40,
-    paddingTop: 36,
-    paddingBottom: 32,
-  },
-  webHeader: {
-    gap: 6,
-    marginBottom: 28,
-  },
-  webTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 44,
-    fontWeight: '700',
-    letterSpacing: -0.8,
-    color: Latte.text,
-  },
-  webSubtitle: {
-    fontFamily: Fonts.sans,
-    fontSize: 15,
-    color: Latte.subtext0,
-  },
-  webBody: {
-    flex: 1,
-  },
-  webCard: {
-    flex: 1,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
-    backgroundColor: Latte.white,
+  surface: {
+    borderRadius: 18,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 40,
     gap: 12,
   },
-  webIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: 'rgba(254, 100, 11, 0.12)',
+  surfaceDesktop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 28,
+    gap: 18,
+  },
+  iconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
   },
-  webCardTitle: {
+  copy: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  copyDesktop: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  title: {
     fontFamily: Fonts.sans,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
-    color: Latte.text,
-    textAlign: 'center',
   },
-  webCardHint: {
-    maxWidth: 420,
+  hint: {
+    maxWidth: 480,
     fontFamily: Fonts.sans,
     fontSize: 14,
-    lineHeight: 21,
-    color: Latte.overlay1,
+    lineHeight: 20,
     textAlign: 'center',
+  },
+  hintDesktop: {
+    textAlign: 'left',
   },
 });

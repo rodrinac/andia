@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useNavigation } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -13,6 +12,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,7 @@ import { DateRangeField } from '@/components/date-range-field';
 import { EmojiPickerField } from '@/components/emoji-picker-field';
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
-import { Fonts, Latte } from '@/constants/theme';
+import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
@@ -82,8 +82,11 @@ function AndiaWordmark() {
 export default function TimelineScreen() {
   const { state, dispatch, loaded } = useTripStore();
   const router = useRouter();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= Layout.desktopBreakpoint;
+  const theme = Colors.light;
+
   const { trips, activeTripId, places } = state;
   const [tripPlace, setTripPlace] = useState('');
   const [tripStart, setTripStart] = useState(() => todayIsoDate());
@@ -91,6 +94,9 @@ export default function TimelineScreen() {
   const [tripEmoji, setTripEmoji] = useState('');
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
   const [reorderRequested, setReorderRequested] = useState(false);
+  const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const activeTrip = useMemo(
     () => trips.find((trip) => trip.id === activeTripId),
@@ -101,6 +107,8 @@ export default function TimelineScreen() {
     () => places.filter((place) => place.tripId === activeTripId),
     [places, activeTripId],
   );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const sections = useMemo(() => {
     if (!activeTrip?.startDate || !activeTrip?.endDate) return [];
@@ -120,6 +128,18 @@ export default function TimelineScreen() {
       places: orderDayStops(grouped[date]),
     }));
   }, [activeTrip, activeTripPlaces]);
+
+  const visibleSections = useMemo(() => {
+    if (!normalizedQuery) return sections;
+    return sections
+      .map((section) => ({
+        ...section,
+        places: section.places.filter((place) =>
+          place.title.toLowerCase().includes(normalizedQuery),
+        ),
+      }))
+      .filter((section) => section.places.length > 0);
+  }, [normalizedQuery, sections]);
 
   const nextStopId = findNextStop(activeTripPlaces, todayIsoDate())?.id;
   const totalStops = activeTripPlaces.length;
@@ -142,12 +162,6 @@ export default function TimelineScreen() {
       useNativeDriver: false,
     }).start();
   }, [advancedFieldsAnimation, hasTripPlace]);
-
-  useEffect(() => {
-    navigation.setOptions({
-      tabBarStyle: shouldShowOnboarding ? { display: 'none' } : undefined,
-    });
-  }, [navigation, shouldShowOnboarding]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -201,6 +215,9 @@ export default function TimelineScreen() {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId });
     setShowTripSwitcher(false);
     setReorderRequested(false);
+    setCollapsedDays({});
+    setSearchOpen(false);
+    setSearchQuery('');
   }
 
   function handleMove(place: PlacePin, direction: 'up' | 'down') {
@@ -209,6 +226,24 @@ export default function TimelineScreen() {
 
   function handleStatusChange(place: PlacePin, status: PlaceStatus) {
     dispatch({ type: 'UPDATE_PLACE', place: { ...place, status } });
+  }
+
+  function toggleDayCollapsed(date: string) {
+    setCollapsedDays((current) => ({ ...current, [date]: !current[date] }));
+  }
+
+  function handleToggleSearch() {
+    if (searchOpen) {
+      setSearchQuery('');
+      setSearchOpen(false);
+    } else {
+      setSearchOpen(true);
+    }
+  }
+
+  function handleClearSearch() {
+    setSearchQuery('');
+    setSearchOpen(false);
   }
 
   function handleClearTrips() {
@@ -223,6 +258,9 @@ export default function TimelineScreen() {
         setTripEmoji('');
         setShowTripSwitcher(false);
         setReorderRequested(false);
+        setCollapsedDays({});
+        setSearchOpen(false);
+        setSearchQuery('');
       },
       'Clear',
     );
@@ -233,15 +271,14 @@ export default function TimelineScreen() {
   if (shouldShowOnboarding) {
     return (
       <KeyboardAvoidingView
-        style={[styles.screen, isWeb && styles.screenWeb]}
+        style={[styles.screen, { backgroundColor: theme.canvas }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={insets.top}
+        keyboardVerticalOffset={insets.top + Layout.navControlSize + 16}
       >
         {isWeb ? <OnboardingGlow /> : null}
         <View
           style={[
             styles.onboardingFrame,
-            { paddingTop: insets.top + 6 },
             isKeyboardVisible && styles.onboardingFrameKeyboard,
             isWeb && styles.onboardingFrameWeb,
           ]}
@@ -383,7 +420,7 @@ export default function TimelineScreen() {
 
   if (!activeTrip) {
     return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <View style={[styles.screen, { backgroundColor: theme.canvas }]}>
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>No active trip found</Text>
         </View>
@@ -391,195 +428,421 @@ export default function TimelineScreen() {
     );
   }
 
+  const useTwoColumns = isDesktop && !reordering && visibleSections.length > 1;
+  const mobileBarBottom = isWeb ? 20 : Math.max(insets.bottom, 12) + 8;
+
   return (
-    <View
-      style={[styles.screen, isWeb && styles.screenWeb, { paddingTop: isWeb ? 0 : insets.top }]}
-    >
-      {/* Header */}
-      <View style={[styles.header, isWeb && styles.headerWeb]}>
-        <Text style={[styles.flag, isWeb && styles.flagWeb]}>{activeTrip.emoji ?? '🧳'}</Text>
-        <View style={styles.headerText}>
-          <Text style={[styles.tripTitle, isWeb && styles.tripTitleWeb]}>{activeTrip.title}</Text>
-          <Text style={[styles.tripMeta, isWeb && styles.tripMetaWeb]}>
-            {activeTrip.destinations.join(' · ')} · {dayCount} {dayCount === 1 ? 'day' : 'days'} ·{' '}
-            {totalStops} stop
-            {totalStops !== 1 ? 's' : ''}
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          {canReorder ? (
+    <View style={[styles.screen, { backgroundColor: theme.canvas }]}>
+      {/* Quiet trip header (+ compact inline toolbar on desktop) */}
+      <View style={styles.headerOuter}>
+        <View style={[styles.header, isDesktop && styles.headerDesktop]}>
+          <View style={styles.headerIdentity}>
+            <Text style={[styles.flag, isDesktop && styles.flagDesktop]}>
+              {activeTrip.emoji ?? '🧳'}
+            </Text>
+            <View style={styles.headerText}>
+              <Text
+                style={[styles.tripTitle, isDesktop && styles.tripTitleDesktop]}
+                numberOfLines={1}
+              >
+                {activeTrip.title}
+              </Text>
+              <Text style={styles.tripMeta} numberOfLines={1}>
+                {activeTrip.destinations.join(' · ')} · {dayCount} {dayCount === 1 ? 'day' : 'days'}{' '}
+                · {totalStops} stop
+                {totalStops !== 1 ? 's' : ''}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.headerActions}>
+            {isDesktop && !reordering ? (
+              searchOpen ? (
+                <View
+                  style={[
+                    styles.desktopSearchPill,
+                    {
+                      backgroundColor: theme.floatingBar,
+                      borderColor: theme.floatingBarBorder,
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="search" size={17} color={theme.pillIcon} />
+                  <TextInput
+                    testID="timeline-search-input"
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="Filter stops..."
+                    placeholderTextColor={Latte.overlay0}
+                    autoFocus
+                    style={[styles.searchInput, { color: theme.text }]}
+                  />
+                  <Pressable
+                    testID="timeline-search-clear"
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    hitSlop={6}
+                    onPress={handleClearSearch}
+                    style={({ pressed }) => [styles.clearIconBtn, pressed && styles.pressed]}
+                  >
+                    <MaterialIcons name="close" size={16} color={theme.pillIcon} />
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  testID="timeline-search-toggle"
+                  accessibilityRole="button"
+                  accessibilityLabel="Search stops"
+                  onPress={handleToggleSearch}
+                  style={({ pressed }) => [
+                    styles.desktopSearchButton,
+                    { backgroundColor: theme.pill },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <MaterialIcons name="search" size={17} color={theme.pillIcon} />
+                  <Text style={[styles.desktopSearchLabel, { color: theme.muted }]}>Search</Text>
+                </Pressable>
+              )
+            ) : null}
+
+            {canReorder ? (
+              <Pressable
+                testID="reorder-toggle"
+                accessibilityRole="button"
+                accessibilityLabel={reordering ? 'Finish reordering stops' : 'Reorder stops'}
+                accessibilityState={{ selected: reordering }}
+                style={({ pressed }) => [
+                  styles.iconCircle,
+                  { backgroundColor: reordering ? theme.pillActive : theme.pill },
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  setShowTripSwitcher(false);
+                  setSearchOpen(false);
+                  setSearchQuery('');
+                  setReorderRequested((current) => !current);
+                }}
+              >
+                <MaterialIcons
+                  name="swap-vert"
+                  size={19}
+                  color={reordering ? theme.pillActiveText : theme.pillIcon}
+                />
+              </Pressable>
+            ) : null}
+
             <Pressable
-              testID="reorder-toggle"
+              testID="edit-trip-button"
               accessibilityRole="button"
-              accessibilityLabel={reordering ? 'Finish reordering stops' : 'Reorder stops'}
-              accessibilityState={{ selected: reordering }}
+              accessibilityLabel="Edit trip"
               style={({ pressed }) => [
-                styles.switcherButton,
-                reordering && styles.headerButtonActive,
-                pressed && styles.switcherButtonPressed,
+                styles.iconCircle,
+                { backgroundColor: theme.pill },
+                pressed && styles.pressed,
               ]}
               onPress={() => {
                 setShowTripSwitcher(false);
-                setReorderRequested((current) => !current);
+                router.push('/edit-trip');
               }}
             >
-              <MaterialIcons
-                name="swap-vert"
-                size={20}
-                color={reordering ? Latte.white : Latte.text}
-              />
+              <MaterialIcons name="edit" size={17} color={theme.pillIcon} />
             </Pressable>
-          ) : null}
-          <Pressable
-            testID="edit-trip-button"
-            accessibilityRole="button"
-            accessibilityLabel="Edit trip"
-            style={({ pressed }) => [
-              styles.switcherButton,
-              pressed && styles.switcherButtonPressed,
-            ]}
-            onPress={() => {
-              setShowTripSwitcher(false);
-              router.push('/edit-trip');
-            }}
-          >
-            <MaterialIcons name="edit" size={18} color={Latte.text} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Switch trip"
-            style={({ pressed }) => [
-              styles.switcherButton,
-              pressed && styles.switcherButtonPressed,
-            ]}
-            onPress={() => setShowTripSwitcher((current) => !current)}
-          >
-            <MaterialIcons name="swap-horiz" size={20} color={Latte.text} />
-          </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch trip"
+              style={({ pressed }) => [
+                styles.iconCircle,
+                { backgroundColor: showTripSwitcher ? theme.pillHover : theme.pill },
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setShowTripSwitcher((current) => !current)}
+            >
+              <MaterialIcons name="swap-horiz" size={19} color={theme.pillIcon} />
+            </Pressable>
+
+            {isDesktop && !reordering ? (
+              <Pressable
+                testID="add-stop-fab"
+                accessibilityRole="button"
+                accessibilityLabel="Add stop"
+                style={({ pressed }) => [
+                  styles.desktopAddButton,
+                  { backgroundColor: theme.pillActive },
+                  pressed && styles.fabPressed,
+                ]}
+                onPress={() => router.push('/modal')}
+              >
+                <MaterialIcons name="add" size={19} color={theme.pillActiveText} />
+                <Text style={[styles.desktopAddText, { color: theme.pillActiveText }]}>
+                  Add stop
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       </View>
 
       {showTripSwitcher ? (
-        <View style={styles.switcherPanel}>
-          <Text style={styles.switcherTitle}>Switch Trip</Text>
-          <ScrollView
-            style={styles.switcherList}
-            contentContainerStyle={styles.switcherListContent}
-          >
-            {trips.map((trip) => {
-              const selected = trip.id === activeTripId;
-              return (
-                <Pressable
-                  key={trip.id}
-                  style={[styles.switcherTripRow, selected && styles.switcherTripRowSelected]}
-                  onPress={() => handleSelectTrip(trip.id)}
-                >
-                  <Text style={styles.switcherTripEmoji}>{trip.emoji ?? '🧳'}</Text>
-                  <Text
-                    style={[styles.switcherTripTitle, selected && styles.switcherTripTitleSelected]}
-                    numberOfLines={1}
-                  >
-                    {trip.title}
-                  </Text>
-                  {selected ? <MaterialIcons name="check" size={18} color={Latte.green} /> : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.clearTripsButton,
-              pressed && styles.clearTripsButtonPressed,
+        <View style={styles.switcherOuter}>
+          <View
+            style={[
+              styles.switcherPanel,
+              isDesktop && styles.switcherPanelDesktop,
+              { backgroundColor: theme.canvasMuted },
             ]}
-            onPress={handleClearTrips}
           >
-            <MaterialIcons name="delete-forever" size={18} color={Latte.red} />
-            <Text style={styles.clearTripsText}>Clear</Text>
-          </Pressable>
+            <Text style={[styles.switcherTitle, { color: theme.sectionHeader }]}>Switch Trip</Text>
+            <ScrollView
+              style={styles.switcherList}
+              contentContainerStyle={styles.switcherListContent}
+            >
+              {trips.map((trip) => {
+                const selected = trip.id === activeTripId;
+                return (
+                  <Pressable
+                    key={trip.id}
+                    style={[styles.switcherTripRow, selected && { backgroundColor: theme.pill }]}
+                    onPress={() => handleSelectTrip(trip.id)}
+                  >
+                    <Text style={styles.switcherTripEmoji}>{trip.emoji ?? '🧳'}</Text>
+                    <Text
+                      style={[
+                        styles.switcherTripTitle,
+                        selected && styles.switcherTripTitleSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {trip.title}
+                    </Text>
+                    {selected ? <MaterialIcons name="check" size={18} color={Latte.green} /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Pressable
+              style={({ pressed }) => [styles.clearTripsButton, pressed && styles.pressed]}
+              onPress={handleClearTrips}
+            >
+              <MaterialIcons name="delete-forever" size={17} color={Latte.red} />
+              <Text style={styles.clearTripsText}>Clear</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
       {/* Timeline */}
       {activeTripPlaces.length === 0 ? (
         <View style={styles.emptyState}>
-          <MaterialIcons name="flight" size={48} color={Latte.surface1} />
+          <MaterialIcons name="flight" size={40} color={Latte.surface1} />
           <Text style={styles.emptyTitle}>Your trip timeline is empty</Text>
           <Text style={styles.emptySubtitle}>Tap the + button to add your first stop!</Text>
         </View>
       ) : (
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isDesktop && styles.scrollContentDesktop,
+            { paddingBottom: isDesktop ? 40 : 108 },
+          ]}
           showsVerticalScrollIndicator={false}
         >
-          {reordering ? (
-            <View testID="reorder-banner" style={styles.reorderBanner}>
-              <MaterialIcons name="swap-vert" size={18} color={Latte.mauve} />
-              <Text style={styles.reorderBannerText}>
-                Use the arrows to reorder stops within a day. Stops with a start time stay in time
-                order.
-              </Text>
-              <Pressable
-                testID="reorder-done"
-                accessibilityRole="button"
-                hitSlop={8}
-                style={({ pressed }) => [styles.reorderDone, pressed && styles.fabPressed]}
-                onPress={() => setReorderRequested(false)}
-              >
-                <Text style={styles.reorderDoneText}>Done</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          {sections.map((section) => (
-            <View key={section.date}>
-              <TimelineDayHeader
-                date={section.date}
-                dayNumber={section.dayNumber}
-                placeCount={section.places.length}
-              />
-              {section.places.map((place, i) => (
-                <TimelineCard
-                  key={place.id}
-                  place={place}
-                  isFirst={i === 0}
-                  isLast={i === section.places.length - 1}
-                  isNext={place.id === nextStopId}
-                  onPress={() => router.push(`/place/${place.id}`)}
-                  onStatusChange={(status) => handleStatusChange(place, status)}
-                  reorder={
-                    reordering
-                      ? {
-                          upBlock: getMoveBlockInDay(section.places, i, 'up'),
-                          downBlock: getMoveBlockInDay(section.places, i, 'down'),
-                          onMoveUp: () => handleMove(place, 'up'),
-                          onMoveDown: () => handleMove(place, 'down'),
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-            </View>
-          ))}
-          <View style={{ height: 100 }} />
+          <View style={[styles.timelineInner, isDesktop && styles.timelineInnerDesktop]}>
+            {reordering ? (
+              <View testID="reorder-banner" style={styles.reorderBanner}>
+                <MaterialIcons name="swap-vert" size={18} color={Latte.mauve} />
+                <Text style={styles.reorderBannerText}>
+                  Use the arrows to reorder stops within a day. Stops with a start time stay in time
+                  order.
+                </Text>
+                <Pressable
+                  testID="reorder-done"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.reorderDone, pressed && styles.fabPressed]}
+                  onPress={() => setReorderRequested(false)}
+                >
+                  <Text style={styles.reorderDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {normalizedQuery && visibleSections.length === 0 ? (
+              <View testID="timeline-search-empty" style={styles.searchEmpty}>
+                <Text style={[styles.searchEmptyTitle, { color: theme.text }]}>
+                  No stops match &ldquo;{searchQuery.trim()}&rdquo;
+                </Text>
+                <Pressable
+                  testID="timeline-search-empty-clear"
+                  accessibilityRole="button"
+                  onPress={handleClearSearch}
+                  style={({ pressed }) => [
+                    styles.searchEmptyClear,
+                    { backgroundColor: theme.pill },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={[styles.searchEmptyClearText, { color: theme.text }]}>
+                    Clear search
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={[styles.sectionsContainer, useTwoColumns && styles.sectionsGrid]}>
+                {visibleSections.map((section) => {
+                  const collapsed = !normalizedQuery && Boolean(collapsedDays[section.date]);
+                  return (
+                    <View
+                      key={section.date}
+                      testID={`timeline-day-section-${section.dayNumber}`}
+                      style={[styles.sectionBlock, useTwoColumns && styles.sectionColumn]}
+                    >
+                      <TimelineDayHeader
+                        date={section.date}
+                        dayNumber={section.dayNumber}
+                        placeCount={section.places.length}
+                        collapsed={collapsed}
+                        onToggleCollapse={() => toggleDayCollapsed(section.date)}
+                      />
+                      {collapsed ? null : (
+                        <View style={styles.sectionList}>
+                          {section.places.map((place, i) => (
+                            <TimelineCard
+                              key={place.id}
+                              place={place}
+                              isFirst={i === 0}
+                              isLast={i === section.places.length - 1}
+                              isNext={place.id === nextStopId}
+                              onPress={() => router.push(`/place/${place.id}`)}
+                              onStatusChange={(status) => handleStatusChange(place, status)}
+                              reorder={
+                                reordering
+                                  ? {
+                                      upBlock: getMoveBlockInDay(section.places, i, 'up'),
+                                      downBlock: getMoveBlockInDay(section.places, i, 'down'),
+                                      onMoveUp: () => handleMove(place, 'up'),
+                                      onMoveDown: () => handleMove(place, 'down'),
+                                    }
+                                  : undefined
+                              }
+                            />
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </ScrollView>
       )}
 
-      {/* FAB */}
-      {reordering ? null : (
-        <Pressable
-          testID="add-stop-fab"
-          style={({ pressed }) => [
-            styles.fab,
-            { bottom: isWeb ? 28 : insets.bottom + 16 },
-            isWeb && styles.fabWeb,
-            pressed && styles.fabPressed,
-          ]}
-          onPress={() => router.push('/modal')}
+      {/* Floating bottom action bar on mobile (mirrors reference: round search, wide pill, round add) */}
+      {!isDesktop && !reordering ? (
+        <View
+          testID="timeline-bottom-bar"
+          pointerEvents="box-none"
+          style={[styles.bottomBar, { bottom: mobileBarBottom }]}
         >
-          <MaterialIcons name="add" size={28} color="#ffffff" />
-        </Pressable>
-      )}
+          <Pressable
+            testID="timeline-search-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? 'Close search' : 'Search stops'}
+            accessibilityState={{ selected: searchOpen }}
+            onPress={handleToggleSearch}
+            style={({ pressed }) => [
+              styles.bottomRoundBtn,
+              {
+                backgroundColor: searchOpen ? theme.pill : theme.floatingBar,
+                borderColor: theme.floatingBarBorder,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            <MaterialIcons
+              name={searchOpen ? 'close' : 'search'}
+              size={22}
+              color={theme.pillText}
+            />
+          </Pressable>
+
+          {searchOpen ? (
+            <View
+              style={[
+                styles.bottomWidePill,
+                {
+                  backgroundColor: theme.floatingBar,
+                  borderColor: theme.floatingBarBorder,
+                },
+              ]}
+            >
+              <MaterialIcons name="search" size={18} color={theme.pillIcon} />
+              <TextInput
+                testID="timeline-search-input"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search stops..."
+                placeholderTextColor={Latte.overlay0}
+                autoFocus
+                style={[styles.searchInput, { color: theme.text }]}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  testID="timeline-search-clear"
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  hitSlop={6}
+                  onPress={() => setSearchQuery('')}
+                  style={({ pressed }) => [styles.clearIconBtn, pressed && styles.pressed]}
+                >
+                  <MaterialIcons name="close" size={16} color={theme.pillIcon} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <Pressable
+              testID="timeline-add-pill"
+              accessibilityRole="button"
+              accessibilityLabel="Add a stop"
+              onPress={() => router.push('/modal')}
+              style={({ pressed }) => [
+                styles.bottomWidePill,
+                {
+                  backgroundColor: theme.floatingBar,
+                  borderColor: theme.floatingBarBorder,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <MaterialIcons name="add-location-alt" size={19} color={theme.pillIcon} />
+              <Text
+                style={[styles.bottomPillPlaceholder, { color: theme.muted }]}
+                numberOfLines={1}
+              >
+                Add a stop…
+              </Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            testID="add-stop-fab"
+            accessibilityRole="button"
+            accessibilityLabel="Add stop"
+            style={({ pressed }) => [
+              styles.bottomPrimaryBtn,
+              { backgroundColor: theme.pillActive },
+              pressed && styles.fabPressed,
+            ]}
+            onPress={() => router.push('/modal')}
+          >
+            <MaterialIcons name="add" size={24} color={theme.pillActiveText} />
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -587,67 +850,215 @@ export default function TimelineScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: Latte.base,
   },
-  screenWeb: {
-    backgroundColor: 'transparent',
+  pressed: {
+    opacity: 0.72,
+  },
+  headerOuter: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 16,
   },
   header: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Latte.surface0,
-    backgroundColor: Latte.mantle,
+    justifyContent: 'space-between',
+    paddingTop: 6,
+    paddingBottom: 10,
+    gap: 10,
   },
-  headerWeb: {
-    backgroundColor: Latte.base,
-    borderBottomColor: Latte.surface0,
-    paddingHorizontal: 40,
-    paddingTop: 28,
-    paddingBottom: 20,
+  headerDesktop: {
+    maxWidth: Layout.maxContentWidth,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  headerIdentity: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   flag: {
-    fontSize: 32,
+    fontSize: 26,
   },
-  flagWeb: {
-    fontSize: 40,
+  flagDesktop: {
+    fontSize: 30,
   },
   headerText: {
     flex: 1,
+    minWidth: 0,
+  },
+  tripTitle: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: Latte.text,
+    fontFamily: Fonts.serif,
+    letterSpacing: -0.2,
+  },
+  tripTitleDesktop: {
+    fontSize: 26,
+    letterSpacing: -0.4,
+  },
+  tripMeta: {
+    fontSize: 12,
+    color: Latte.subtext0,
+    marginTop: 1,
+    fontFamily: Fonts.sans,
   },
   headerActions: {
-    marginLeft: 8,
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
-  switcherButton: {
+  iconCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Latte.surface0,
-    borderWidth: 1,
-    borderColor: Latte.surface1,
   },
-  headerButtonActive: {
-    backgroundColor: Latte.mauve,
-    borderColor: Latte.mauve,
+  desktopSearchButton: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  desktopSearchLabel: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  desktopSearchPill: {
+    height: 36,
+    width: 220,
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  desktopAddButton: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  desktopAddText: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  clearIconBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  switcherOuter: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 4,
+  },
+  switcherPanel: {
+    width: '100%',
+    borderRadius: 16,
+    padding: 12,
+    gap: 8,
+  },
+  switcherPanelDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
+  },
+  switcherTitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 4,
+  },
+  switcherList: {
+    maxHeight: 170,
+  },
+  switcherListContent: {
+    gap: 4,
+  },
+  switcherTripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  switcherTripEmoji: {
+    fontSize: 16,
+  },
+  switcherTripTitle: {
+    flex: 1,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Latte.text,
+    fontWeight: '500',
+  },
+  switcherTripTitleSelected: {
+    fontWeight: '600',
+  },
+  clearTripsButton: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: Latte.red + '16',
+  },
+  clearTripsText: {
+    color: Latte.red,
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  scrollContentDesktop: {
+    paddingHorizontal: 28,
+  },
+  timelineInner: {
+    width: '100%',
+  },
+  timelineInnerDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
   },
   reorderBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginHorizontal: 20,
-    marginTop: 12,
+    marginTop: 4,
+    marginBottom: 8,
     padding: 12,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Latte.mauve + '55',
-    backgroundColor: Latte.mauve + '12',
+    backgroundColor: Latte.mauve + '14',
   },
   reorderBannerText: {
     flex: 1,
@@ -658,89 +1069,118 @@ const styles = StyleSheet.create({
   },
   reorderDone: {
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
     backgroundColor: Latte.mauve,
   },
   reorderDoneText: {
     color: Latte.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  switcherButtonPressed: {
-    opacity: 0.8,
-  },
-  switcherPanel: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
-    backgroundColor: Latte.mantle,
-    padding: 12,
-    gap: 10,
-  },
-  switcherTitle: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
-    fontWeight: '700',
-    color: Latte.subtext1,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontWeight: '600',
   },
-  switcherList: {
-    maxHeight: 170,
+  sectionsContainer: {
+    width: '100%',
   },
-  switcherListContent: {
-    gap: 8,
-  },
-  switcherTripRow: {
+  sectionsGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    rowGap: 12,
+  },
+  sectionBlock: {
+    width: '100%',
+  },
+  sectionColumn: {
+    width: '48%',
+  },
+  sectionList: {
+    gap: 2,
+  },
+  searchEmpty: {
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: Latte.surface1,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 48,
+    gap: 12,
   },
-  switcherTripRowSelected: {
-    borderColor: Latte.green,
-    backgroundColor: Latte.green + '15',
-  },
-  switcherTripEmoji: {
-    fontSize: 16,
-  },
-  switcherTripTitle: {
-    flex: 1,
-    fontSize: 14,
-    color: Latte.text,
+  searchEmptyTitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 15,
     fontWeight: '500',
   },
-  switcherTripTitleSelected: {
-    fontWeight: '700',
+  searchEmptyClear: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
   },
-  clearTripsButton: {
-    alignSelf: 'flex-end',
+  searchEmptyClearText: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 32,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 17,
+    fontWeight: '600',
+    color: Latte.text,
+    marginTop: 6,
+  },
+  emptySubtitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    color: Latte.overlay1,
+    textAlign: 'center',
+  },
+  bottomBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderRadius: 10,
+    gap: 10,
+  },
+  bottomRoundBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: Latte.red,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: Latte.red + '12',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  clearTripsButtonPressed: {
-    opacity: 0.82,
+  bottomWidePill: {
+    flex: 1,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  clearTripsText: {
-    color: Latte.red,
-    fontSize: 13,
-    fontWeight: '700',
+  bottomPillPlaceholder: {
+    fontFamily: Fonts.sans,
+    fontSize: 15,
+    fontWeight: '500',
   },
+  bottomPrimaryBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fabPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  // Onboarding styles
   onboardingFrame: {
     flex: 1,
   },
@@ -750,8 +1190,6 @@ const styles = StyleSheet.create({
   onboardingFrameKeyboard: {
     justifyContent: 'flex-start',
   },
-  // Bounded radial wash. The peach fades out inside this box, and the clip
-  // keeps the layer inside the content column beside the sidebar.
   onboardingGlowClip: {
     position: 'absolute',
     top: 0,
@@ -768,13 +1206,13 @@ const styles = StyleSheet.create({
     backgroundImage: `radial-gradient(circle closest-side at 50% 50%, ${Latte.peach}52 0%, ${Latte.peach}24 42%, ${Latte.peach}00 86%)`,
   },
   onboardingTopArea: {
-    minHeight: 170,
+    minHeight: 160,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
   },
   onboardingTopAreaWeb: {
-    minHeight: 200,
+    minHeight: 185,
   },
   onboardingTopAreaKeyboard: {
     minHeight: 74,
@@ -792,8 +1230,6 @@ const styles = StyleSheet.create({
     aspectRatio: 300 / 110,
     alignSelf: 'center',
   },
-  // Percentage width + aspectRatio collapses on react-native-web. A definite
-  // width lets aspectRatio reserve height, and maxWidth keeps it inside 375px.
   wordmarkWrapWeb: {
     width: 300,
     maxWidth: '100%',
@@ -829,13 +1265,10 @@ const styles = StyleSheet.create({
   onboardingBottomArea: {
     flex: 1,
     justifyContent: 'flex-end',
+    paddingHorizontal: 20,
     paddingBottom: 18,
   },
   onboardingBottomAreaWeb: {
-    // `flex: 1` on the base style leaves flexBasis at 0. Grow/shrink alone
-    // collapse this box to its padding, and the card is then centered on top
-    // of the wordmark. `auto` sizes the area to the card so the top area
-    // pushes it down.
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: 'auto',
@@ -847,36 +1280,29 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   onboardingWrap: {
-    margin: 20,
+    marginVertical: 16,
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 480,
     alignSelf: 'center',
     backgroundColor: Latte.mantle,
-    borderWidth: 1,
-    borderColor: Latte.surface0,
     borderRadius: 20,
     padding: 20,
   },
   onboardingWrapWeb: {
-    backgroundColor: 'rgba(255, 255, 255, 0.86)',
-    borderColor: 'rgba(204, 208, 218, 0.9)',
-    shadowColor: Latte.text,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
+    backgroundColor: 'rgba(230, 233, 239, 0.88)',
   },
   onboardingWrapKeyboard: {
     marginTop: 8,
     marginBottom: 8,
   },
   onboardingTitle: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700',
     color: Latte.text,
     fontFamily: Fonts.serif,
   },
   onboardingTitleWeb: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '600',
     letterSpacing: -0.3,
   },
@@ -889,22 +1315,22 @@ const styles = StyleSheet.create({
   label: {
     marginTop: 14,
     marginBottom: 6,
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
     color: Latte.subtext0,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     fontFamily: Fonts.sans,
   },
   input: {
-    backgroundColor: '#ffffff',
+    backgroundColor: Latte.base,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
     color: Latte.text,
     borderWidth: 1,
-    borderColor: Latte.surface1,
+    borderColor: Latte.surface0,
     fontFamily: Fonts.sans,
   },
   advancedFieldsWrap: {
@@ -923,101 +1349,20 @@ const styles = StyleSheet.create({
   onboardingButton: {
     marginTop: 20,
     backgroundColor: Latte.mauve,
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: 999,
+    paddingVertical: 13,
     alignItems: 'center',
   },
   onboardingButtonWeb: {
     paddingVertical: 14,
-    borderRadius: 14,
-    shadowColor: Latte.mauve,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
   },
   onboardingButtonPressed: {
     opacity: 0.85,
   },
   onboardingButtonText: {
-    color: '#ffffff',
-    fontWeight: '700',
-    fontSize: 15,
-    fontFamily: Fonts.sans,
-  },
-  tripTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: Latte.text,
-    fontFamily: Fonts.serif,
-  },
-  tripTitleWeb: {
-    fontSize: 36,
-    letterSpacing: -0.6,
-  },
-  tripMeta: {
-    fontSize: 13,
-    color: Latte.subtext0,
-    marginTop: 2,
-    fontFamily: Fonts.sans,
-  },
-  tripMetaWeb: {
-    fontSize: 15,
-    marginTop: 4,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingTop: 4,
-    ...(isWeb
-      ? {
-          paddingHorizontal: 40,
-          paddingTop: 12,
-          maxWidth: 920,
-        }
-      : null),
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 32,
-  },
-  emptyTitle: {
-    fontSize: 18,
+    color: Latte.white,
     fontWeight: '600',
-    color: Latte.text,
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: Latte.overlay0,
-    textAlign: 'center',
-  },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Latte.mauve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Latte.mauve,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  fabWeb: {
-    right: 36,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-  },
-  fabPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.95 }],
+    fontSize: 15,
+    fontFamily: Fonts.sans,
   },
 });

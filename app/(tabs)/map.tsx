@@ -1,12 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useRef } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NextStopCard } from '@/components/trip-map/next-stop-card';
 import { TripMap } from '@/components/trip-map/trip-map';
 import type { TripMapHandle } from '@/components/trip-map/types';
-import { Fonts, Latte } from '@/constants/theme';
+import { Colors, Latte, Layout } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type PlaceCategory } from '@/types/trip';
 import { nextStopCardState, recenterTarget } from '@/utils/map-camera';
@@ -31,6 +31,9 @@ function pinAppearance(category: string): PinAppearance {
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= Layout.desktopBreakpoint;
+  const theme = Colors.light;
   const mapRef = useRef<TripMapHandle | null>(null);
   const { state } = useTripStore();
   const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
@@ -74,21 +77,17 @@ export default function MapScreen() {
       />
     ) : null;
 
+  const bottomPadding = isWeb ? (isDesktop ? 24 : 16) : Math.max(insets.bottom, 12);
+
   return (
     <View
       style={[
         styles.screen,
-        isWeb && styles.screenWeb,
-        { paddingTop: isWeb ? 28 : insets.top + 8 },
+        { backgroundColor: theme.canvas, paddingBottom: bottomPadding },
+        isDesktop && styles.screenDesktop,
       ]}
     >
-      {isWeb ? (
-        <View style={styles.webHeader}>
-          <Text style={styles.webTitle}>Map</Text>
-          <Text style={styles.webSubtitle}>Pins for Rome, Naples, and the stops in between</Text>
-        </View>
-      ) : null}
-      <View style={styles.mapSlot}>
+      <View style={[styles.mapSlot, isDesktop && styles.mapSlotDesktop]}>
         <TripMap
           ref={mapRef}
           pins={pins}
@@ -107,33 +106,20 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: Latte.base,
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 12,
+    paddingTop: 4,
+    alignItems: 'center',
   },
-  screenWeb: {
-    paddingHorizontal: 40,
-    paddingBottom: 28,
-    backgroundColor: 'transparent',
-  },
-  webHeader: {
-    gap: 6,
-  },
-  webTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 44,
-    fontWeight: '700',
-    letterSpacing: -0.8,
-    color: Latte.text,
-  },
-  webSubtitle: {
-    fontFamily: Fonts.sans,
-    fontSize: 15,
-    color: Latte.subtext0,
+  screenDesktop: {
+    paddingHorizontal: 28,
+    paddingTop: 8,
   },
   mapSlot: {
     flex: 1,
+    width: '100%',
     minHeight: 0,
+  },
+  mapSlotDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
   },
 });

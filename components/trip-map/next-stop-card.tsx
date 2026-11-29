@@ -1,12 +1,14 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { CategoryBadge } from '@/components/category-badge';
-import { Fonts, Latte } from '@/constants/theme';
+import { Colors, Fonts, Latte } from '@/constants/theme';
 import { CATEGORY_CONFIG, type PlacePin } from '@/types/trip';
 import type { NextStopCardState } from '@/utils/map-camera';
 import type { MapRegion } from '@/utils/map-viewport';
 import { formatShortDate } from '@/utils/trip-dates';
+
+type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 interface NextStopCardProps {
   state: NextStopCardState;
@@ -32,11 +34,13 @@ function formatStopMeta(place: PlacePin, today: string): string {
 }
 
 /**
- * Floating next-stop card over the map canvas.
- * Tapping the body centers the map on the stop; the Details button opens the
+ * Floating next-stop surface over the map canvas.
+ * Tapping the body centers the map on the stop; the Details pill opens the
  * place screen without fighting the focus gesture.
  */
 export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStopCardProps) {
+  const theme = Colors.light;
+
   if (state.kind === 'empty' || state.kind === 'none-upcoming') {
     return null;
   }
@@ -48,16 +52,17 @@ export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStop
         accessible
         accessibilityRole="text"
         accessibilityLabel={`All stops wrapped up. ${state.summary}`}
-        style={[styles.card, styles.doneCard]}
+        style={[styles.card, { borderColor: theme.pill }]}
       >
-        <View style={[styles.accentBar, { backgroundColor: Latte.green }]} />
         <View style={styles.doneContent}>
           <View style={styles.doneIcon}>
-            <MaterialIcons name="check-circle" size={20} color={Latte.green} />
+            <MaterialIcons name="check-circle" size={19} color={Latte.green} />
           </View>
           <View style={styles.doneCopy}>
-            <Text style={styles.doneTitle}>All stops wrapped up</Text>
-            {state.summary ? <Text style={styles.metaText}>{state.summary}</Text> : null}
+            <Text style={[styles.doneTitle, { color: theme.text }]}>All stops wrapped up</Text>
+            {state.summary ? (
+              <Text style={[styles.metaText, { color: theme.muted }]}>{state.summary}</Text>
+            ) : null}
           </View>
         </View>
       </View>
@@ -65,12 +70,15 @@ export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStop
   }
 
   const { place, canCenter, focusRegion } = state;
-  const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? Latte.mauve;
+  const category = CATEGORY_CONFIG[place.category];
+  const categoryColor = category?.color ?? Latte.mauve;
+  const categoryIcon = (category?.icon ?? 'place') as MaterialIconName;
+  const categoryLabel = category?.label ?? place.category;
   const meta = formatStopMeta(place, today);
+  const subtitle = [meta, categoryLabel].filter(Boolean).join(' · ');
 
   return (
-    <View testID="map-next-stop" style={styles.card}>
-      <View style={[styles.accentBar, { backgroundColor: categoryColor }]} />
+    <View testID="map-next-stop" style={[styles.card, { borderColor: theme.pill }]}>
       <View style={styles.row}>
         <Pressable
           testID="map-next-stop-focus"
@@ -86,31 +94,39 @@ export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStop
           onPress={() => {
             if (focusRegion) onCenter(focusRegion);
           }}
-          style={({ pressed }) => [styles.body, pressed && canCenter && styles.bodyPressed]}
+          style={({ pressed }) => [styles.body, pressed && canCenter && styles.pressed]}
         >
-          <View style={styles.badges}>
-            <View style={styles.kickerPill}>
-              <MaterialIcons name="near-me" size={12} color={Latte.mauve} />
-              <Text style={styles.kickerText}>Up next</Text>
-            </View>
-            <CategoryBadge category={place.category} size="sm" />
+          <View style={styles.iconWrap}>
+            <MaterialIcons name={categoryIcon} size={20} color={categoryColor} />
           </View>
 
-          <Text testID="map-next-stop-title" style={styles.title} numberOfLines={1}>
-            {place.title}
-          </Text>
+          <View style={styles.copy}>
+            <View style={styles.kickerRow}>
+              <Text style={styles.kickerText}>Up next</Text>
+              {!canCenter ? (
+                <View testID="map-next-stop-no-coords" style={styles.noCoordsBadge}>
+                  <MaterialIcons name="location-off" size={11} color={theme.sectionHeader} />
+                  <Text style={[styles.noCoordsText, { color: theme.sectionHeader }]}>No pin</Text>
+                </View>
+              ) : null}
+            </View>
 
-          <View style={styles.metaRow}>
-            {meta ? (
-              <Text testID="map-next-stop-meta" style={styles.metaText} numberOfLines={1}>
-                {meta}
+            <Text
+              testID="map-next-stop-title"
+              style={[styles.title, { color: theme.text }]}
+              numberOfLines={1}
+            >
+              {place.title}
+            </Text>
+
+            {subtitle ? (
+              <Text
+                testID="map-next-stop-meta"
+                style={[styles.metaText, { color: theme.muted }]}
+                numberOfLines={1}
+              >
+                {subtitle}
               </Text>
-            ) : null}
-            {!canCenter ? (
-              <View testID="map-next-stop-no-coords" style={styles.noCoordsBadge}>
-                <MaterialIcons name="location-off" size={12} color={Latte.overlay1} />
-                <Text style={styles.noCoordsText}>No pin</Text>
-              </View>
             ) : null}
           </View>
         </Pressable>
@@ -120,10 +136,14 @@ export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStop
           accessibilityRole="button"
           accessibilityLabel={`Open details for ${place.title}`}
           onPress={() => onOpenDetails(place)}
-          style={({ pressed }) => [styles.detailsButton, pressed && styles.detailsButtonPressed]}
+          style={({ pressed }) => [
+            styles.detailsButton,
+            { backgroundColor: theme.pill },
+            pressed && styles.pressed,
+          ]}
         >
-          <Text style={styles.detailsLabel}>Details</Text>
-          <MaterialIcons name="chevron-right" size={18} color={Latte.mauve} />
+          <Text style={[styles.detailsLabel, { color: theme.pillText }]}>Details</Text>
+          <MaterialIcons name="chevron-right" size={17} color={theme.pillIcon} />
         </Pressable>
       </View>
     </View>
@@ -132,79 +152,61 @@ export function NextStopCard({ state, today, onCenter, onOpenDetails }: NextStop
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: Latte.mauve + '55',
-    backgroundColor: Latte.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    backgroundColor: 'rgba(239, 241, 245, 0.96)',
     overflow: 'hidden',
-    shadowColor: Latte.text,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  doneCard: {
-    borderColor: Latte.green + '55',
-  },
-  accentBar: {
-    width: 4,
   },
   row: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    paddingLeft: 12,
-    paddingRight: 10,
+    paddingHorizontal: 12,
     gap: 10,
   },
   body: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
-  },
-  bodyPressed: {
-    opacity: 0.78,
-  },
-  badges: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    gap: 10,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+  iconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Latte.mantle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  kickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-  },
-  kickerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: Latte.mauve + '18',
   },
   kickerText: {
     fontFamily: Fonts.sans,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Latte.mauve,
   },
   title: {
     fontFamily: Fonts.sans,
-    fontSize: 16,
-    fontWeight: '700',
-    color: Latte.text,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+    fontSize: 15,
+    fontWeight: '600',
   },
   metaText: {
     fontFamily: Fonts.sans,
     fontSize: 12,
     fontWeight: '500',
-    color: Latte.subtext0,
     fontVariant: ['tabular-nums'],
   },
   noCoordsBadge: {
@@ -214,58 +216,50 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 999,
-    backgroundColor: Latte.mantle,
+    backgroundColor: Latte.surface0,
   },
   noCoordsText: {
     fontFamily: Fonts.sans,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
-    color: Latte.overlay1,
   },
   detailsButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    minHeight: 40,
+    gap: 1,
+    height: 36,
     paddingLeft: 12,
     paddingRight: 8,
-    borderRadius: 12,
-    backgroundColor: Latte.mauve + '14',
-  },
-  detailsButtonPressed: {
-    opacity: 0.78,
+    borderRadius: 18,
   },
   detailsLabel: {
     fontFamily: Fonts.sans,
     fontSize: 13,
-    fontWeight: '700',
-    color: Latte.mauve,
+    fontWeight: '600',
   },
   doneContent: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 11,
   },
   doneIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Latte.green + '18',
+    backgroundColor: Latte.green + '1e',
   },
   doneCopy: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   doneTitle: {
     fontFamily: Fonts.sans,
-    fontSize: 15,
-    fontWeight: '700',
-    color: Latte.text,
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

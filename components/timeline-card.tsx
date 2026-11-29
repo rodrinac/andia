@@ -1,11 +1,13 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PlaceStatusActions } from '@/components/place-status-actions';
-import { CategoryBadge } from '@/components/category-badge';
-import { Colors, Latte } from '@/constants/theme';
+import { Colors, Fonts, Latte } from '@/constants/theme';
 import { CATEGORY_CONFIG, type PlacePin, type PlaceStatus } from '@/types/trip';
 import type { MoveBlock } from '@/utils/stop-order';
+
+type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 /** Move controls shown while the timeline is in reorder mode. */
 export type TimelineCardReorder = {
@@ -29,156 +31,156 @@ const DEFAULT_CATEGORY_COLOR = Latte.overlay1;
 
 export function TimelineCard({
   place,
-  isFirst,
-  isLast,
   isNext,
   onPress,
   onStatusChange,
   reorder,
 }: TimelineCardProps) {
-  const themeColors = Colors.light;
-  const categoryColor = CATEGORY_CONFIG[place.category]?.color ?? DEFAULT_CATEGORY_COLOR;
-  const cardBackgroundColor = themeColors.card;
-  const cardShadowColor = Latte.overlay2;
+  const theme = Colors.light;
+  const category = CATEGORY_CONFIG[place.category];
+  const categoryColor = category?.color ?? DEFAULT_CATEGORY_COLOR;
+  const categoryIcon = (category?.icon ?? 'place') as MaterialIconName;
+  const categoryLabel = category?.label ?? place.category;
   const isVisited = place.status === 'visited';
   const isSkipped = place.status === 'skipped';
   const pinnedByTime = reorder?.upBlock === 'time' || reorder?.downBlock === 'time';
 
+  const metaParts: string[] = [];
+  if (place.startTime) metaParts.push(place.startTime);
+  metaParts.push(categoryLabel);
+  if (place.city) metaParts.push(place.city);
+  if (place.reservationInfo) metaParts.push('Ticket');
+  const metaLine = metaParts.join(' · ');
+
   return (
-    <View testID="timeline-stop" style={styles.row}>
-      {/* Timeline rail */}
-      <View style={styles.rail}>
-        {!isFirst && <View style={styles.lineTop} />}
+    <View
+      testID="timeline-stop"
+      style={[
+        styles.row,
+        isNext && { backgroundColor: theme.subtleAccent },
+        isSkipped && styles.rowSkipped,
+      ]}
+    >
+      <Pressable
+        testID="timeline-place"
+        accessibilityRole="button"
+        accessibilityLabel={isNext ? `Up next: ${place.title}` : place.title}
+        style={({ pressed }) => [
+          styles.main,
+          pressed && !reorder && { backgroundColor: theme.rowHover },
+        ]}
+        onPress={onPress}
+        disabled={Boolean(reorder)}
+      >
         <View
           style={[
-            styles.dot,
-            { backgroundColor: categoryColor, borderColor: cardBackgroundColor },
-            isVisited && styles.dotVisited,
-            isSkipped && styles.dotSkipped,
-            isNext && styles.dotNext,
+            styles.iconWrap,
+            isSkipped && styles.iconSkipped,
+            isVisited && styles.iconVisited,
           ]}
-        />
-        {!isLast && <View style={styles.lineBottom} />}
-      </View>
+        >
+          <MaterialIcons
+            name={categoryIcon}
+            size={20}
+            color={isSkipped ? Latte.overlay0 : categoryColor}
+          />
+        </View>
 
-      {/* Card. Status chips sit outside the opener so one tap does not navigate. */}
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: cardBackgroundColor, shadowColor: cardShadowColor },
-          isVisited && styles.cardVisited,
-          isSkipped && styles.cardSkipped,
-          isNext && styles.cardNext,
-        ]}
-      >
-        <View style={[styles.categoryBar, { backgroundColor: categoryColor }]} />
-
-        <View style={styles.cardMain}>
-          <Pressable
-            testID="timeline-place"
-            accessibilityRole="button"
-            accessibilityLabel={isNext ? `Up next: ${place.title}` : place.title}
-            style={({ pressed }) => [styles.cardBody, pressed && styles.cardPressed]}
-            onPress={onPress}
-            disabled={Boolean(reorder)}
-          >
-            <View style={styles.cardHeader}>
-              {place.startTime ? <Text style={styles.time}>{place.startTime}</Text> : null}
-              <CategoryBadge category={place.category} />
-              {isNext ? (
-                <View testID="next-stop-badge" style={styles.nextBadge}>
-                  <MaterialIcons name="near-me" size={12} color={Latte.mauve} />
-                  <Text style={styles.nextBadgeText}>Up next</Text>
-                </View>
-              ) : null}
-              {place.status !== 'planned' ? (
-                <View
-                  testID="place-status"
-                  style={[
-                    styles.statusChip,
-                    isVisited ? styles.statusVisited : styles.statusSkipped,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      isVisited ? styles.statusTextVisited : styles.statusTextSkipped,
-                    ]}
-                  >
-                    {isVisited ? 'Visited' : 'Skipped'}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
+        <View style={styles.copy}>
+          <View style={styles.titleLine}>
             <Text
               testID="timeline-place-title"
-              style={[styles.title, isSkipped && styles.titleSkipped]}
+              style={[
+                styles.title,
+                { color: theme.text },
+                isNext && styles.titleNext,
+                isVisited && styles.titleVisited,
+                isSkipped && styles.titleSkipped,
+              ]}
               numberOfLines={1}
             >
               {place.title}
             </Text>
 
-            {place.notes ? (
-              <Text style={[styles.notes, isSkipped && styles.notesSkipped]} numberOfLines={2}>
-                {place.notes}
-              </Text>
-            ) : null}
-
-            {place.reservationInfo || place.city ? (
-              <View style={styles.meta}>
-                {place.reservationInfo ? (
-                  <View style={styles.metaItem}>
-                    <MaterialIcons name="confirmation-number" size={12} color={Latte.teal} />
-                    <Text style={styles.metaText}>Ticket / Reservation</Text>
-                  </View>
-                ) : null}
-                {place.city ? (
-                  <View style={styles.metaItem}>
-                    <MaterialIcons name="place" size={12} color={Latte.overlay1} />
-                    <Text style={styles.metaText}>{place.city}</Text>
-                  </View>
-                ) : null}
+            {isNext ? (
+              <View testID="next-stop-badge" style={styles.nextBadge}>
+                <Text style={styles.nextBadgeText}>Up next</Text>
               </View>
             ) : null}
-          </Pressable>
 
-          {reorder ? (
-            pinnedByTime ? (
-              <View testID="reorder-time-hint" style={[styles.actions, styles.timeHint]}>
-                <MaterialIcons name="schedule" size={13} color={Latte.overlay1} />
-                <Text style={styles.timeHintText}>Ordered by start time</Text>
+            {place.status !== 'planned' ? (
+              <View
+                testID="place-status"
+                style={[styles.statusChip, isVisited ? styles.statusVisited : styles.statusSkipped]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    isVisited ? styles.statusTextVisited : styles.statusTextSkipped,
+                  ]}
+                >
+                  {isVisited ? 'Visited' : 'Skipped'}
+                </Text>
               </View>
-            ) : null
-          ) : (
-            <View style={styles.actions}>
-              <PlaceStatusActions
-                compact
-                status={place.status}
-                placeTitle={place.title}
-                onChange={onStatusChange}
-              />
-            </View>
-          )}
-        </View>
-
-        {reorder ? (
-          <View style={styles.moveColumn}>
-            <MoveButton
-              direction="up"
-              placeTitle={place.title}
-              disabled={reorder.upBlock !== null}
-              onPress={reorder.onMoveUp}
-            />
-            <MoveButton
-              direction="down"
-              placeTitle={place.title}
-              disabled={reorder.downBlock !== null}
-              onPress={reorder.onMoveDown}
-            />
+            ) : null}
           </View>
-        ) : null}
-      </View>
+
+          <Text
+            style={[styles.meta, { color: theme.muted }, isSkipped && styles.metaSkipped]}
+            numberOfLines={1}
+          >
+            {metaLine}
+          </Text>
+
+          {place.notes ? (
+            <Text
+              style={[
+                styles.notes,
+                { color: theme.sectionHeader },
+                isSkipped && styles.metaSkipped,
+              ]}
+              numberOfLines={1}
+            >
+              {place.notes}
+            </Text>
+          ) : null}
+
+          {reorder && pinnedByTime ? (
+            <View testID="reorder-time-hint" style={styles.timeHint}>
+              <MaterialIcons name="schedule" size={12} color={theme.sectionHeader} />
+              <Text style={[styles.timeHintText, { color: theme.sectionHeader }]}>
+                Ordered by start time
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+
+      {reorder ? (
+        <View style={styles.moveRow}>
+          <MoveButton
+            direction="up"
+            placeTitle={place.title}
+            disabled={reorder.upBlock !== null}
+            onPress={reorder.onMoveUp}
+          />
+          <MoveButton
+            direction="down"
+            placeTitle={place.title}
+            disabled={reorder.downBlock !== null}
+            onPress={reorder.onMoveDown}
+          />
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          <PlaceStatusActions
+            compact
+            status={place.status}
+            placeTitle={place.title}
+            onChange={onStatusChange}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -194,6 +196,7 @@ function MoveButton({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const theme = Colors.light;
   return (
     <Pressable
       testID={direction === 'up' ? 'move-stop-up' : 'move-stop-down'}
@@ -204,15 +207,15 @@ function MoveButton({
       hitSlop={4}
       style={({ pressed }) => [
         styles.moveButton,
-        disabled && styles.moveButtonDisabled,
-        pressed && styles.moveButtonPressed,
+        { backgroundColor: disabled ? theme.canvasMuted : theme.pill },
+        pressed && !disabled && styles.moveButtonPressed,
       ]}
       onPress={onPress}
     >
       <MaterialIcons
         name={direction === 'up' ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
-        size={22}
-        color={disabled ? Latte.surface2 : Latte.mauve}
+        size={20}
+        color={disabled ? Latte.surface2 : theme.text}
       />
     </Pressable>
   );
@@ -221,159 +224,91 @@ function MoveButton({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    paddingRight: 20,
-    paddingLeft: 20,
+    alignItems: 'center',
+    borderRadius: 12,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
   },
-  rail: {
+  rowSkipped: {
+    opacity: 0.72,
+  },
+  main: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+  },
+  iconWrap: {
     width: 28,
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  lineTop: {
-    width: 2,
-    flex: 1,
-    backgroundColor: Latte.surface1,
-  },
-  lineBottom: {
-    width: 2,
-    flex: 1,
-    backgroundColor: Latte.surface1,
-  },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 2,
-  },
-  dotVisited: {
-    backgroundColor: Latte.green,
-    borderColor: Latte.green + '55',
-  },
-  dotSkipped: {
-    backgroundColor: Latte.overlay0,
-    borderColor: Latte.surface0,
-  },
-  dotNext: {
-    width: 16,
-    height: 16,
+    height: 28,
     borderRadius: 8,
-    borderWidth: 3,
-    borderColor: Latte.mauve,
-  },
-  card: {
-    flex: 1,
-    flexDirection: 'row',
-    borderRadius: 14,
-    marginBottom: 10,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardVisited: {
-    backgroundColor: Latte.green + '14',
-  },
-  cardSkipped: {
-    backgroundColor: Latte.crust,
-  },
-  cardNext: {
-    backgroundColor: Latte.mauve + '10',
-    borderColor: Latte.mauve,
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-  },
-  categoryBar: {
-    width: 4,
-  },
-  cardMain: {
-    flex: 1,
-  },
-  cardPressed: {
-    opacity: 0.92,
-  },
-  cardBody: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 8,
-    gap: 6,
-  },
-  actions: {
-    paddingHorizontal: 12,
-    paddingBottom: 12,
-  },
-  timeHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  timeHintText: {
-    fontSize: 12,
-    color: Latte.overlay1,
-  },
-  moveColumn: {
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    borderLeftWidth: 1,
-    borderLeftColor: Latte.surface0,
-  },
-  moveButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Latte.mauve + '14',
   },
-  moveButtonDisabled: {
-    backgroundColor: Latte.surface0 + '80',
+  iconVisited: {
+    opacity: 0.75,
   },
-  moveButtonPressed: {
-    opacity: 0.7,
+  iconSkipped: {
+    opacity: 0.5,
   },
-  cardHeader: {
+  copy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  titleLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: 8,
   },
-  time: {
-    fontSize: 13,
+  title: {
+    flexShrink: 1,
+    fontFamily: Fonts.sans,
+    fontSize: 16,
+    fontWeight: '500',
+    lineHeight: 22,
+  },
+  titleNext: {
     fontWeight: '600',
-    color: Latte.subtext0,
-    fontVariant: ['tabular-nums'],
+  },
+  titleVisited: {
+    opacity: 0.78,
+  },
+  titleSkipped: {
+    color: Latte.overlay1,
+    textDecorationLine: 'line-through',
   },
   nextBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: Latte.mauve + '18',
+    backgroundColor: Latte.mauve + '1c',
   },
   nextBadgeText: {
+    fontFamily: Fonts.sans,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Latte.mauve,
   },
   statusChip: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   statusVisited: {
-    backgroundColor: Latte.green + '22',
+    backgroundColor: Latte.green + '1e',
   },
   statusSkipped: {
     backgroundColor: Latte.surface0,
   },
   statusText: {
+    fontFamily: Fonts.sans,
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   statusTextVisited: {
     color: Latte.green,
@@ -381,36 +316,47 @@ const styles = StyleSheet.create({
   statusTextSkipped: {
     color: Latte.overlay1,
   },
-  title: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Latte.text,
+  meta: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
-  titleSkipped: {
+  metaSkipped: {
     color: Latte.overlay1,
-    textDecorationLine: 'line-through',
   },
   notes: {
-    fontSize: 13,
-    color: Latte.subtext0,
-    lineHeight: 18,
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 17,
   },
-  notesSkipped: {
-    color: Latte.overlay1,
-  },
-  meta: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 2,
-  },
-  metaItem: {
+  timeHint: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
+    marginTop: 2,
   },
-  metaText: {
+  timeHintText: {
+    fontFamily: Fonts.sans,
     fontSize: 11,
-    color: Latte.overlay1,
-    fontWeight: '500',
+  },
+  actions: {
+    marginLeft: 8,
+  },
+  moveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginLeft: 8,
+  },
+  moveButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moveButtonPressed: {
+    opacity: 0.7,
   },
 });
