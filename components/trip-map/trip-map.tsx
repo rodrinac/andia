@@ -24,7 +24,17 @@ function cameraFor(region: MapRegion) {
  * both through expo-maps. The public props stay the same as the web file.
  */
 export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  { pins, region, recenterRegion, recenterLabel, regionLabel, floatingCard, onPinPress },
+  {
+    pins,
+    region,
+    recenterRegion,
+    recenterLabel,
+    regionLabel,
+    floatingCard,
+    emptyMessage,
+    onClearFilters,
+    onPinPress,
+  },
   ref,
 ) {
   const icons = usePinIcons();
@@ -106,9 +116,11 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
     [],
   );
 
+  const regionSignature = `${region.latitude},${region.longitude},${region.latitudeDelta},${region.longitudeDelta}`;
+
   useEffect(() => {
-    moveTo(region, 0);
-  }, [region]);
+    moveTo(regionRef.current, 0);
+  }, [regionSignature]);
 
   function handleMarkerClick(marker: { id?: string }) {
     if (!marker.id) return;
@@ -153,6 +165,8 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       tilesUnavailable={false}
       recenterLabel={recenterLabel}
       floatingCard={floatingCard}
+      emptyMessage={emptyMessage}
+      onClearFilters={onClearFilters}
       onRecenter={() => moveTo(recenterRegionRef.current, 280)}
       onPinPress={onPinPress}
     >
