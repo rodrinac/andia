@@ -168,11 +168,12 @@ function markerNamed(page: Page, title: string) {
 async function addMappedStop(
   page: Page,
   name: string,
-  options: { location?: string; category?: string; time?: string } = {},
+  options: { location?: string; category?: string; time?: string; date?: string } = {},
 ) {
   await page.getByTestId('add-stop-fab').click();
   await page.getByTestId('place-name-input').fill(name);
   if (options.category) await page.getByTestId(`category-${options.category}`).click();
+  if (options.date) await page.getByTestId('date-input').fill(options.date);
   if (options.time) await page.getByTestId('start-time-input').fill(options.time);
   if (options.location) await page.getByTestId('location-input').fill(options.location);
   await page.getByTestId('save-button').click();
@@ -381,4 +382,172 @@ test('keeps the map and next-stop card full width on a phone-sized screen', asyn
   await expect(page.getByTestId('map-next-stop')).toBeInViewport();
   await expect(page.getByTestId('map-next-stop-details')).toBeInViewport();
   await expect(page.getByTestId('map-pin-list')).toContainText('Colosseum');
+});
+
+async function createMultiDayTrip(
+  page: Page,
+  {
+    place,
+    extraDestination,
+    today,
+    start,
+    end,
+  }: {
+    place: string;
+    extraDestination?: string;
+    today: string;
+    start: string;
+    end: string;
+  },
+) {
+  await page.clock.install({ time: new Date(`${today}T10:00:00+02:00`) });
+  await page.clock.resume();
+  await createTrip(page, place);
+
+  await page.getByTestId('edit-trip-button').click();
+  if (extraDestination) {
+    await page.getByTestId('trip-destination-input').fill(extraDestination);
+    await page.getByTestId('add-destination-button').click();
+  }
+  await page.getByTestId('trip-dates-field').click();
+  await page.getByTestId(`calendar-day-${start}`).click();
+  await page.getByTestId(`calendar-day-${end}`).click();
+  await page.getByTestId('calendar-done').click();
+  await page.getByTestId('save-trip-button').click();
+  await expect(page.getByTestId('add-stop-fab')).toBeVisible();
+}
+
+test('defaults to today during a multi-day trip and filters by day and category with auto-zoom', async ({
+  page,
+}) => {
+  await createMultiDayTrip(page, {
+    place: 'Rome',
+    extraDestination: 'Naples',
+    today: '2027-04-11',
+    start: '2027-04-10',
+    end: '2027-04-12',
+  });
+
+  await addMappedStop(page, 'Colosseum', {
+    date: '2027-04-10',
+    category: 'attraction',
+    location: '41.890210, 12.492231',
+    time: '0900',
+  });
+  await addMappedStop(page, 'Trattoria', {
+    date: '2027-04-10',
+    category: 'food',
+    location: '41.898611, 12.476872',
+    time: '1300',
+  });
+  await addMappedStop(page, 'Piazza del Plebiscito', {
+    date: '2027-04-11',
+    category: 'attraction',
+    location: '40.835800, 14.248600',
+    time: '1000',
+  });
+  await addMappedStop(page, 'Sorbillo', {
+    date: '2027-04-11',
+    category: 'food',
+    location: '40.850500, 14.258100',
+    time: '1330',
+  });
+  await addMappedStop(page, 'Vatican Museums', {
+    date: '2027-04-12',
+    category: 'attraction',
+    location: '41.906500, 12.453600',
+    time: '1100',
+  });
+
+  await openMap(page);
+
+  // Today (Day 2) is highlighted and selected by default during the trip.
+  const todayChip = page.getByTestId('map-filter-day-2');
+  await expect(todayChip).toContainText('Today');
+  await expect(todayChip.getByTestId('map-filter-today-dot')).toBeVisible();
+  await expect(page.getByTestId('map-marker')).toHaveCount(2);
+  await expect(markerNamed(page, 'Piazza del Plebiscito')).toHaveCount(1);
+  await expect(markerNamed(page, 'Sorbillo')).toHaveCount(1);
+  await expect(markerNamed(page, 'Colosseum')).toHaveCount(0);
+
+  const day2MidLat = (40.8358 + 40.8505) / 2;
+  const day2MidLng = (14.2486 + 14.2581) / 2;
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(day2MidLat, 2);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(day2MidLng, 2);
+
+  // Switching to Day 1 shows only Day 1's pins and frames them in Rome.
+  await page.getByTestId('map-filter-day-1').click();
+  await expect(page.getByTestId('map-marker')).toHaveCount(2);
+  await expect(markerNamed(page, 'Colosseum')).toHaveCount(1);
+  await expect(markerNamed(page, 'Trattoria')).toHaveCount(1);
+  await expect(markerNamed(page, 'Sorbillo')).toHaveCount(0);
+
+  const day1MidLat = (41.89021 + 41.898611) / 2;
+  const day1MidLng = (12.492231 + 12.476872) / 2;
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(day1MidLat, 2);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(day1MidLng, 2);
+
+  // Combining Day 1 with Food & Drink narrows to Trattoria and frames it.
+  await page.getByTestId('map-filter-category-food').click();
+  await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  await expect(markerNamed(page, 'Trattoria')).toHaveCount(1);
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(41.898611, 3);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(12.476872, 3);
+
+  // An empty filter combination shows a helpful empty state with a reset action.
+  await page.getByTestId('map-filter-day-3').click();
+  await expect(page.getByTestId('map-marker')).toHaveCount(0);
+  await expect(page.getByTestId('map-stops-empty')).toContainText(
+    'No stops match the active filters.',
+  );
+  await page.getByTestId('map-clear-filters').click();
+
+  await expect(page.getByTestId('map-marker')).toHaveCount(5);
+  await expect(page.getByTestId('map-pin-list')).toContainText('Vatican Museums');
+});
+
+test('shows all days by default before a trip starts and filters across days by category', async ({
+  page,
+}) => {
+  await createMultiDayTrip(page, {
+    place: 'Rome',
+    today: '2027-04-01',
+    start: '2027-04-10',
+    end: '2027-04-11',
+  });
+
+  await addMappedStop(page, 'Colosseum', {
+    date: '2027-04-10',
+    category: 'attraction',
+    location: '41.890210, 12.492231',
+  });
+  await addMappedStop(page, 'Trattoria', {
+    date: '2027-04-11',
+    category: 'food',
+    location: '41.898611, 12.476872',
+  });
+
+  await openMap(page);
+
+  await expect(page.getByTestId('map-filter-today-dot')).toHaveCount(0);
+  await expect(page.getByTestId('map-marker')).toHaveCount(2);
+
+  await page.getByTestId('map-filter-category-food').click();
+  await expect(page.getByTestId('map-marker')).toHaveCount(1);
+  await expect(markerNamed(page, 'Trattoria')).toHaveCount(1);
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(41.898611, 3);
 });

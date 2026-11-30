@@ -29,6 +29,8 @@ export function TripMapFrame({
   tilesUnavailable,
   recenterLabel = 'Recenter map',
   floatingCard,
+  emptyMessage,
+  onClearFilters,
   onRecenter,
   onPinPress,
   children,
@@ -38,6 +40,8 @@ export function TripMapFrame({
   tilesUnavailable: boolean;
   recenterLabel?: string;
   floatingCard?: ReactNode;
+  emptyMessage?: string;
+  onClearFilters?: () => void;
   onRecenter: () => void;
   onPinPress?: (pin: TripMapPin) => void;
   children: ReactNode;
@@ -126,9 +130,29 @@ export function TripMapFrame({
             showsVerticalScrollIndicator={false}
           >
             {pins.length === 0 ? (
-              <Text style={[styles.empty, { color: theme.muted }]}>
-                No stops yet. New ones show up here even without a map connection.
-              </Text>
+              <View style={styles.emptyWrap}>
+                <Text testID="map-stops-empty" style={[styles.empty, { color: theme.muted }]}>
+                  {emptyMessage ??
+                    'No stops yet. New ones show up here even without a map connection.'}
+                </Text>
+                {onClearFilters ? (
+                  <Pressable
+                    testID="map-clear-filters"
+                    accessibilityRole="button"
+                    accessibilityLabel="Show all stops"
+                    onPress={onClearFilters}
+                    style={({ pressed }) => [
+                      styles.clearFiltersButton,
+                      { backgroundColor: theme.pill },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.clearFiltersText, { color: theme.pillText }]}>
+                      Show all stops
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : (
               pins.map((pin) => (
                 <Pressable
@@ -313,12 +337,28 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 2,
   },
+  emptyWrap: {
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
   empty: {
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 19,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
+  },
+  clearFiltersButton: {
+    height: 30,
+    borderRadius: 15,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearFiltersText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
   },
   row: {
     flexDirection: 'row',

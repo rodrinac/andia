@@ -113,7 +113,17 @@ function writeCenter(host: HTMLElement, map: LeafletMap, label: string) {
  * data, so they stay visible when the tile server can't be reached.
  */
 export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  { pins, region, recenterRegion, recenterLabel, regionLabel, floatingCard, onPinPress },
+  {
+    pins,
+    region,
+    recenterRegion,
+    recenterLabel,
+    regionLabel,
+    floatingCard,
+    emptyMessage,
+    onClearFilters,
+    onPinPress,
+  },
   ref,
 ) {
   const slotRef = useRef<ComponentRef<typeof View> | null>(null);
@@ -288,6 +298,8 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       tilesUnavailable={tilesUnavailable}
       recenterLabel={recenterLabel}
       floatingCard={floatingCard}
+      emptyMessage={emptyMessage}
+      onClearFilters={onClearFilters}
       onRecenter={() => moveTo(recenterRegionRef.current, true)}
       onPinPress={onPinPress}
     >

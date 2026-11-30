@@ -18,6 +18,10 @@ export interface TripMapProps {
   regionLabel: string;
   /** Optional floating card rendered inside the map pane overlay. */
   floatingCard?: ReactNode;
+  /** Optional message shown in the Stops list when no pins are visible. */
+  emptyMessage?: string;
+  /** Optional callback to clear active filters from an empty Stops list. */
+  onClearFilters?: () => void;
   onPinPress?: (pin: TripMapPin) => void;
 }
 
