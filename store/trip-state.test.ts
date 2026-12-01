@@ -1,0 +1,515 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import type { MediaItem, PlacePin, Trip } from '@/types/trip';
+
+import {
+  canAddMediaToPlace,
+  CURRENT_SCHEMA_VERSION,
+  getMediaForPlace,
+  initialState,
+  MAX_MEDIA_PER_PLACE,
+  normalizeLoadedState,
+  serializeTripState,
+  tripReducer,
+  type TripState,
+} from './trip-state.ts';
+
+function makeTrip(overrides: Partial<Trip> & Pick<Trip, 'id'>): Trip {
+  return {
+    title: 'Italy in April',
+    emoji: '🇮🇹',
+    startDate: '2027-04-10',
+    endDate: '2027-04-14',
+    destinations: ['Rome', 'Naples'],
+    ...overrides,
+  };
+}
+
+function makePlace(overrides: Partial<PlacePin> & Pick<PlacePin, 'id'>): PlacePin {
+  return {
+    tripId: 'trip-1',
+    title: overrides.id,
+    city: 'Rome',
+    category: 'attraction',
+    date: '2027-04-10',
+    sequenceOrder: 0,
+    status: 'planned',
+    ...overrides,
+  };
+}
+
+function makeMedia(
+  overrides: Partial<MediaItem> & Pick<MediaItem, 'id' | 'placePinId'>,
+): MediaItem {
+  return {
+    type: 'photo',
+    uri: `file:///media/${overrides.id}.jpg`,
+    createdAt: '2027-04-10T10:00:00.000Z',
+    sortOrder: 0,
+    ...overrides,
+  };
+}
+
+function baseState(): TripState {
+  return {
+    trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', title: 'Lisbon' })],
+    activeTripId: 'trip-1',
+    places: [
+      makePlace({ id: 'place-1', tripId: 'trip-1', title: 'Colosseum' }),
+      makePlace({ id: 'place-2', tripId: 'trip-1', title: 'Pantheon', sequenceOrder: 1 }),
+      makePlace({ id: 'place-3', tripId: 'trip-2', title: 'Alfama', city: 'Lisbon' }),
+    ],
+    media: [],
+  };
+}
+
+describe('media actions in tripReducer', () => {
+  it('adds up to 4 media items per place with contiguous sortOrder and blocks a 5th', () => {
+    let state = baseState();
+
+    for (let i = 1; i <= MAX_MEDIA_PER_PLACE; i++) {
+      assert.equal(canAddMediaToPlace(state.media, 'place-1'), true);
+      state = tripReducer(state, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({
+          id: `m-${i}`,
+          placePinId: 'place-1',
+          type: i === 4 ? 'video' : 'photo',
+          sortOrder: 0,
+        }),
+      });
+    }
+
+    assert.equal(canAddMediaToPlace(state.media, 'place-1'), false);
+    assert.deepEqual(
+      getMediaForPlace(state.media, 'place-1').map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-1', 0],
+        ['m-2', 1],
+        ['m-3', 2],
+        ['m-4', 3],
+      ],
+    );
+
+    const afterFifth = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-5', placePinId: 'place-1' }),
+    });
+    assert.equal(afterFifth, state);
+    assert.equal(getMediaForPlace(afterFifth.media, 'place-1').length, MAX_MEDIA_PER_PLACE);
+
+    // Another place still has its own 4-item budget.
+    assert.equal(canAddMediaToPlace(state.media, 'place-2'), true);
+    const withOtherPlace = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-other', placePinId: 'place-2' }),
+    });
+    assert.equal(getMediaForPlace(withOtherPlace.media, 'place-2').length, 1);
+  });
+
+  it('ignores ADD_MEDIA for missing places, duplicate ids, or empty uri', () => {
+    const start = tripReducer(baseState(), {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+
+    assert.equal(
+      tripReducer(start, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id: 'm-dup', placePinId: 'missing-place' }),
+      }),
+      start,
+    );
+    assert.equal(
+      tripReducer(start, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id: 'm-1', placePinId: 'place-2' }),
+      }),
+      start,
+    );
+    assert.equal(
+      tripReducer(start, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id: 'm-empty', placePinId: 'place-1', uri: '' }),
+      }),
+      start,
+    );
+  });
+
+  it('updates caption and metadata without changing sortOrder or resurrecting deleted items', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-2', placePinId: 'place-1' }),
+    });
+
+    const target = state.media.find((item) => item.id === 'm-2')!;
+    const updated = tripReducer(state, {
+      type: 'UPDATE_MEDIA',
+      media: { ...target, caption: 'Golden hour at the arch', uri: 'file:///local/m-2.jpg' },
+    });
+
+    const saved = updated.media.find((item) => item.id === 'm-2')!;
+    assert.equal(saved.caption, 'Golden hour at the arch');
+    assert.equal(saved.uri, 'file:///local/m-2.jpg');
+    assert.equal(saved.sortOrder, 1);
+
+    const missingUpdate = tripReducer(updated, {
+      type: 'UPDATE_MEDIA',
+      media: makeMedia({ id: 'm-missing', placePinId: 'place-1', caption: 'Ghost' }),
+    });
+    assert.equal(missingUpdate, updated);
+  });
+
+  it('enforces the 4-item limit when UPDATE_MEDIA moves media to another place', () => {
+    let state = baseState();
+    for (let i = 1; i <= MAX_MEDIA_PER_PLACE; i++) {
+      state = tripReducer(state, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id: `p1-${i}`, placePinId: 'place-1' }),
+      });
+    }
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'p2-1', placePinId: 'place-2' }),
+    });
+
+    const mover = state.media.find((item) => item.id === 'p2-1')!;
+    const blocked = tripReducer(state, {
+      type: 'UPDATE_MEDIA',
+      media: { ...mover, placePinId: 'place-1' },
+    });
+    assert.equal(blocked, state);
+
+    const moved = tripReducer(state, {
+      type: 'UPDATE_MEDIA',
+      media: { ...mover, placePinId: 'place-3' },
+    });
+    assert.equal(getMediaForPlace(moved.media, 'place-2').length, 0);
+    assert.deepEqual(
+      getMediaForPlace(moved.media, 'place-3').map((item) => [item.id, item.sortOrder]),
+      [['p2-1', 0]],
+    );
+  });
+
+  it('removes media, renumbers remaining items for that place, and frees the slot', () => {
+    let state = baseState();
+    for (let i = 1; i <= MAX_MEDIA_PER_PLACE; i++) {
+      state = tripReducer(state, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id: `m-${i}`, placePinId: 'place-1' }),
+      });
+    }
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'other-1', placePinId: 'place-2' }),
+    });
+    const otherRef = state.media.find((item) => item.id === 'other-1');
+
+    const removed = tripReducer(state, { type: 'REMOVE_MEDIA', id: 'm-2' });
+    assert.deepEqual(
+      getMediaForPlace(removed.media, 'place-1').map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-1', 0],
+        ['m-3', 1],
+        ['m-4', 2],
+      ],
+    );
+    assert.equal(
+      removed.media.find((item) => item.id === 'other-1'),
+      otherRef,
+    );
+    assert.equal(canAddMediaToPlace(removed.media, 'place-1'), true);
+
+    const refilled = tripReducer(removed, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-5', placePinId: 'place-1' }),
+    });
+    assert.deepEqual(
+      getMediaForPlace(refilled.media, 'place-1').map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-1', 0],
+        ['m-3', 1],
+        ['m-4', 2],
+        ['m-5', 3],
+      ],
+    );
+
+    assert.equal(tripReducer(refilled, { type: 'REMOVE_MEDIA', id: 'nope' }), refilled);
+  });
+
+  it('reorders media within a place without dropping omitted items or touching other places', () => {
+    let state = baseState();
+    for (const id of ['m-1', 'm-2', 'm-3']) {
+      state = tripReducer(state, {
+        type: 'ADD_MEDIA',
+        media: makeMedia({ id, placePinId: 'place-1' }),
+      });
+    }
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'p2-1', placePinId: 'place-2' }),
+    });
+    const p2Ref = state.media.find((item) => item.id === 'p2-1');
+
+    const reordered = tripReducer(state, {
+      type: 'REORDER_MEDIA',
+      placePinId: 'place-1',
+      orderedIds: ['m-3', 'm-1', 'm-2'],
+    });
+    assert.deepEqual(
+      getMediaForPlace(reordered.media, 'place-1').map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-3', 0],
+        ['m-1', 1],
+        ['m-2', 2],
+      ],
+    );
+    assert.equal(
+      reordered.media.find((item) => item.id === 'p2-1'),
+      p2Ref,
+    );
+
+    // Partial list + foreign/duplicate ids still keeps all items of place-1 in deterministic order.
+    const partial = tripReducer(reordered, {
+      type: 'REORDER_MEDIA',
+      placePinId: 'place-1',
+      orderedIds: ['p2-1', 'm-2', 'm-2', 'unknown'],
+    });
+    assert.deepEqual(
+      getMediaForPlace(partial.media, 'place-1').map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-2', 0],
+        ['m-3', 1],
+        ['m-1', 2],
+      ],
+    );
+
+    // Same order is a no-op.
+    assert.equal(
+      tripReducer(partial, {
+        type: 'REORDER_MEDIA',
+        placePinId: 'place-1',
+        orderedIds: ['m-2', 'm-3', 'm-1'],
+      }),
+      partial,
+    );
+  });
+});
+
+describe('cascading media cleanup', () => {
+  it('DELETE_PLACE removes linked media while keeping media on other places', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-2', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-keep', placePinId: 'place-2' }),
+    });
+
+    const next = tripReducer(state, { type: 'DELETE_PLACE', id: 'place-1' });
+    assert.deepEqual(
+      next.places.map((p) => p.id),
+      ['place-2', 'place-3'],
+    );
+    assert.deepEqual(
+      next.media.map((m) => m.id),
+      ['m-keep'],
+    );
+  });
+
+  it('DELETE_TRIP removes the trip, its places, and all linked media', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-t1-a', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-t1-b', placePinId: 'place-2' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-t2', placePinId: 'place-3' }),
+    });
+
+    const next = tripReducer(state, { type: 'DELETE_TRIP', id: 'trip-1' });
+    assert.deepEqual(
+      next.trips.map((t) => t.id),
+      ['trip-2'],
+    );
+    assert.equal(next.activeTripId, 'trip-2');
+    assert.deepEqual(
+      next.places.map((p) => p.id),
+      ['place-3'],
+    );
+    assert.deepEqual(
+      next.media.map((m) => m.id),
+      ['m-t2'],
+    );
+
+    const empty = tripReducer(next, { type: 'DELETE_TRIP', id: 'trip-2' });
+    assert.deepEqual(empty, initialState);
+  });
+
+  it('CLEAR_ALL_DATA resets trips, places, and media', () => {
+    const state = tripReducer(baseState(), {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+    assert.deepEqual(tripReducer(state, { type: 'CLEAR_ALL_DATA' }), initialState);
+  });
+});
+
+describe('schema versioning and migration', () => {
+  it('serializes state with CURRENT_SCHEMA_VERSION and round-trips without loss', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1', caption: 'Morning light' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-2', placePinId: 'place-1', type: 'video' }),
+    });
+
+    const persisted = serializeTripState(state);
+    assert.equal(persisted.schemaVersion, CURRENT_SCHEMA_VERSION);
+
+    const reloaded = normalizeLoadedState(JSON.parse(JSON.stringify(persisted)));
+    assert.deepEqual(reloaded, state);
+  });
+
+  it('migrates legacy v0 { trip, places } without losing any trip or stop fields', () => {
+    const place = makePlace({
+      id: 'place-1',
+      tripId: 'trip-legacy',
+      coordinates: { latitude: 41.8902, longitude: 12.4922 },
+      startTime: '09:30',
+      notes: 'Book underground access',
+      tips: 'Arrive 20 min early',
+      reservationInfo: 'REF-123',
+      status: 'visited',
+    });
+
+    const v0 = {
+      trip: {
+        id: 'trip-legacy',
+        title: '🇮🇹 Italy in April',
+        emoji: '🇮🇹',
+        startDate: '2027-04-10',
+        endDate: '2027-04-14',
+        destinations: ['Rome', 'Naples'],
+      },
+      places: [place],
+    };
+
+    const migrated = normalizeLoadedState(v0);
+    assert.deepEqual(migrated, {
+      trips: [
+        {
+          id: 'trip-legacy',
+          title: 'Italy in April',
+          emoji: '🇮🇹',
+          startDate: '2027-04-10',
+          endDate: '2027-04-14',
+          destinations: ['Rome', 'Naples'],
+        },
+      ],
+      activeTripId: 'trip-legacy',
+      places: [place],
+      media: [],
+    });
+  });
+
+  it('migrates unversioned v1 { trips, activeTripId, places } without data loss', () => {
+    const trip1 = makeTrip({ id: 'trip-1', title: 'Rome & Naples' });
+    const trip2 = makeTrip({
+      id: 'trip-2',
+      title: 'Lisbon',
+      emoji: '🇵🇹',
+      destinations: ['Lisbon'],
+    });
+    const place1 = makePlace({
+      id: 'place-1',
+      tripId: 'trip-1',
+      coordinates: { latitude: 41.8986, longitude: 12.4769 },
+      notes: 'Free entry',
+    });
+    const place2 = makePlace({ id: 'place-2', tripId: 'trip-2', city: 'Lisbon' });
+
+    const v1 = {
+      trips: [trip1, trip2],
+      activeTripId: 'trip-2',
+      places: [place1, place2],
+    };
+
+    const migrated = normalizeLoadedState(v1);
+    assert.deepEqual(migrated, {
+      trips: [trip1, trip2],
+      activeTripId: 'trip-2',
+      places: [place1, place2],
+      media: [],
+    });
+
+    const upgraded = serializeTripState(migrated!);
+    assert.equal(upgraded.schemaVersion, CURRENT_SCHEMA_VERSION);
+    assert.deepEqual(upgraded.media, []);
+  });
+
+  it('sanitizes malformed, duplicate, and over-cap media while preserving valid data', () => {
+    const raw = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      trips: [makeTrip({ id: 'trip-1' })],
+      activeTripId: 'trip-1',
+      places: [makePlace({ id: 'place-1', tripId: 'trip-1' })],
+      media: [
+        makeMedia({ id: 'm-3', placePinId: 'place-1', sortOrder: 10 }),
+        makeMedia({ id: 'm-1', placePinId: 'place-1', sortOrder: 1 }),
+        makeMedia({ id: 'm-1', placePinId: 'place-1', sortOrder: 2 }), // duplicate id
+        { id: 'bad', placePinId: 'place-1', type: 'audio', uri: 'x', createdAt: '', sortOrder: 0 },
+        makeMedia({ id: 'm-2', placePinId: 'place-1', sortOrder: 5 }),
+        makeMedia({ id: 'm-4', placePinId: 'place-1', sortOrder: 20 }),
+        makeMedia({ id: 'm-5', placePinId: 'place-1', sortOrder: 30 }), // over 4-item cap
+      ],
+    };
+
+    const loaded = normalizeLoadedState(raw);
+    assert.ok(loaded);
+    assert.deepEqual(
+      loaded.media.map((item) => [item.id, item.sortOrder]),
+      [
+        ['m-1', 0],
+        ['m-2', 1],
+        ['m-3', 2],
+        ['m-4', 3],
+      ],
+    );
+  });
+
+  it('rejects invalid schemaVersion or corrupted storage payloads', () => {
+    assert.equal(normalizeLoadedState(null), null);
+    assert.equal(normalizeLoadedState('corrupt'), null);
+    assert.equal(
+      normalizeLoadedState({ schemaVersion: '2', trips: [], activeTripId: null, places: [] }),
+      null,
+    );
+    assert.equal(
+      normalizeLoadedState({ schemaVersion: -1, trips: [], activeTripId: null, places: [] }),
+      null,
+    );
+    assert.equal(normalizeLoadedState({ schemaVersion: 2, trips: [], activeTripId: null }), null);
+  });
+});
