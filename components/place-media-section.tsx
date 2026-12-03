@@ -1,0 +1,537 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useRef, useState } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Latte } from '@/constants/theme';
+import { generateId, MAX_MEDIA_PER_PLACE } from '@/store/trip-store';
+import type { MediaItem } from '@/types/trip';
+import {
+  buildMediaItemsFromAssets,
+  buildPickerOptions,
+  getLimitReachedMessage,
+  getPartialLimitMessage,
+  getPermissionDeniedFeedback,
+  getPickerErrorMessage,
+  remainingMediaSlots,
+  type MediaFeedback,
+  type MediaSource,
+} from '@/utils/media-picker';
+
+interface PlaceMediaSectionProps {
+  placeId: string;
+  media: MediaItem[];
+  onAddMedia: (items: MediaItem[]) => void;
+}
+
+const isWeb = Platform.OS === 'web';
+
+export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSectionProps) {
+  const [isPicking, setIsPicking] = useState(false);
+  const [feedback, setFeedback] = useState<MediaFeedback | null>(null);
+  const pickingLockRef = useRef(false);
+
+  const remaining = remainingMediaSlots(media.length, MAX_MEDIA_PER_PLACE);
+  const isAtLimit = remaining === 0;
+  const buttonsDisabled = isAtLimit || isPicking;
+
+  async function handlePick(source: MediaSource) {
+    if (pickingLockRef.current) return;
+
+    const slotsLeft = remainingMediaSlots(media.length, MAX_MEDIA_PER_PLACE);
+    if (slotsLeft === 0) {
+      setFeedback({ tone: 'info', message: getLimitReachedMessage(MAX_MEDIA_PER_PLACE) });
+      return;
+    }
+
+    pickingLockRef.current = true;
+    setIsPicking(true);
+    setFeedback(null);
+
+    try {
+      // On web, expo-image-picker permissions are always granted; skipping the
+      // extra async tick keeps the file dialog bound to the user's click event.
+      if (!isWeb) {
+        const permission =
+          source === 'camera'
+            ? await ImagePicker.requestCameraPermissionsAsync()
+            : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+        const hasAccess =
+          permission.granted ||
+          ('accessPrivileges' in permission && permission.accessPrivileges === 'limited');
+
+        if (!hasAccess) {
+          setFeedback(getPermissionDeniedFeedback(source, permission.canAskAgain));
+          return;
+        }
+      }
+
+      const options = buildPickerOptions(source, slotsLeft);
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options);
+
+      if (result.canceled || !result.assets?.length) {
+        return;
+      }
+
+      const { items, skippedDueToLimit } = buildMediaItemsFromAssets({
+        placePinId: placeId,
+        assets: result.assets,
+        existingCount: media.length,
+        createId: generateId,
+        max: MAX_MEDIA_PER_PLACE,
+      });
+
+      if (items.length > 0) {
+        onAddMedia(items);
+      }
+
+      if (skippedDueToLimit > 0) {
+        setFeedback({
+          tone: 'info',
+          message:
+            items.length > 0
+              ? getPartialLimitMessage(items.length, skippedDueToLimit, MAX_MEDIA_PER_PLACE)
+              : getLimitReachedMessage(MAX_MEDIA_PER_PLACE),
+        });
+      }
+    } catch (error) {
+      setFeedback({
+        tone: 'error',
+        message: getPickerErrorMessage(source, error),
+      });
+    } finally {
+      pickingLockRef.current = false;
+      setIsPicking(false);
+    }
+  }
+
+  function handleOpenSettings() {
+    Linking.openSettings().catch(() => {
+      setFeedback({
+        tone: 'error',
+        message: 'Could not open device settings. Update Andia permissions manually in Settings.',
+      });
+    });
+  }
+
+  return (
+    <View testID="place-media-section" style={styles.section}>
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionTitle}>Photos & Videos</Text>
+        <View
+          testID="media-count-badge"
+          style={[styles.countBadge, isAtLimit && styles.countBadgeFull]}
+        >
+          <Text style={[styles.countBadgeText, isAtLimit && styles.countBadgeTextFull]}>
+            {media.length} / {MAX_MEDIA_PER_PLACE}
+          </Text>
+        </View>
+      </View>
+
+      {feedback ? (
+        <View
+          testID="media-feedback"
+          accessibilityRole="alert"
+          style={[
+            styles.feedbackBanner,
+            feedback.tone === 'error' ? styles.feedbackError : styles.feedbackInfo,
+          ]}
+        >
+          <MaterialIcons
+            name={feedback.tone === 'error' ? 'error-outline' : 'info-outline'}
+            size={18}
+            color={feedback.tone === 'error' ? Latte.red : Latte.blue}
+            style={styles.feedbackIcon}
+          />
+          <View style={styles.feedbackBody}>
+            <Text
+              style={[
+                styles.feedbackText,
+                feedback.tone === 'error' ? styles.feedbackTextError : styles.feedbackTextInfo,
+              ]}
+            >
+              {feedback.message}
+            </Text>
+            {feedback.canOpenSettings && !isWeb ? (
+              <Pressable
+                testID="media-open-settings"
+                accessibilityRole="button"
+                accessibilityLabel="Open device settings"
+                onPress={handleOpenSettings}
+                style={styles.settingsButton}
+              >
+                <Text style={styles.settingsButtonText}>Open Settings</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            testID="media-feedback-dismiss"
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss message"
+            onPress={() => setFeedback(null)}
+            hitSlop={8}
+            style={styles.dismissButton}
+          >
+            <MaterialIcons name="close" size={16} color={Latte.overlay1} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={[styles.card, media.length === 0 && styles.cardEmpty]}>
+        {media.length === 0 ? (
+          <View testID="media-empty-state" style={styles.emptyHeader}>
+            <View style={styles.emptyIconWrap}>
+              <MaterialIcons name="photo-camera" size={24} color={Latte.mauve} />
+            </View>
+            <Text style={styles.emptyTitle}>Capture this stop</Text>
+            <Text style={styles.emptySubtitle}>
+              Attach up to {MAX_MEDIA_PER_PLACE} photos or videos directly to this place.
+            </Text>
+          </View>
+        ) : (
+          <View testID="media-preview-list" style={styles.grid}>
+            {[media.slice(0, 2), media.slice(2, 4)]
+              .filter((row) => row.length > 0)
+              .map((row, rowIndex) => (
+                <View key={rowIndex} style={styles.gridRow}>
+                  {row.map((item, colIndex) => {
+                    const index = rowIndex * 2 + colIndex;
+                    return (
+                      <View
+                        key={item.id}
+                        testID={`media-item-${index}`}
+                        accessibilityLabel={`${item.type === 'video' ? 'Video' : 'Photo'} ${index + 1} of ${media.length}`}
+                        style={styles.tile}
+                      >
+                        {item.type === 'video' ? (
+                          <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
+                            <MaterialIcons
+                              name="play-circle-outline"
+                              size={34}
+                              color={Latte.white}
+                            />
+                            <View testID="media-video-badge" style={styles.videoBadge}>
+                              <MaterialIcons name="videocam" size={12} color={Latte.white} />
+                              <Text style={styles.videoBadgeText}>Video</Text>
+                            </View>
+                          </View>
+                        ) : (
+                          <Image
+                            source={{ uri: item.uri }}
+                            style={styles.photoImage}
+                            contentFit="cover"
+                            accessibilityLabel={`Photo ${index + 1}`}
+                          />
+                        )}
+                      </View>
+                    );
+                  })}
+                  {row.length === 1 ? <View style={styles.tileSpacer} /> : null}
+                </View>
+              ))}
+          </View>
+        )}
+
+        <View style={styles.actionsRow}>
+          <Pressable
+            testID="media-camera-button"
+            accessibilityRole="button"
+            accessibilityLabel={
+              isAtLimit
+                ? `Camera unavailable, ${MAX_MEDIA_PER_PLACE} item limit reached`
+                : 'Add photo or video from camera'
+            }
+            accessibilityState={{ disabled: buttonsDisabled }}
+            disabled={buttonsDisabled}
+            onPress={() => handlePick('camera')}
+            style={({ pressed }) => [
+              styles.actionButton,
+              styles.cameraButton,
+              buttonsDisabled && styles.actionButtonDisabled,
+              pressed && !buttonsDisabled && styles.actionButtonPressed,
+            ]}
+          >
+            <MaterialIcons
+              name="photo-camera"
+              size={18}
+              color={buttonsDisabled ? Latte.overlay0 : Latte.mauve}
+            />
+            <Text
+              style={[
+                styles.actionLabel,
+                styles.cameraLabel,
+                buttonsDisabled && styles.actionLabelDisabled,
+              ]}
+            >
+              Camera
+            </Text>
+          </Pressable>
+
+          <Pressable
+            testID="media-gallery-button"
+            accessibilityRole="button"
+            accessibilityLabel={
+              isAtLimit
+                ? `Gallery unavailable, ${MAX_MEDIA_PER_PLACE} item limit reached`
+                : 'Add photos or videos from gallery'
+            }
+            accessibilityState={{ disabled: buttonsDisabled }}
+            disabled={buttonsDisabled}
+            onPress={() => handlePick('gallery')}
+            style={({ pressed }) => [
+              styles.actionButton,
+              styles.galleryButton,
+              buttonsDisabled && styles.actionButtonDisabled,
+              pressed && !buttonsDisabled && styles.actionButtonPressed,
+            ]}
+          >
+            <MaterialIcons
+              name="photo-library"
+              size={18}
+              color={buttonsDisabled ? Latte.overlay0 : Latte.text}
+            />
+            <Text style={[styles.actionLabel, buttonsDisabled && styles.actionLabelDisabled]}>
+              Gallery
+            </Text>
+          </Pressable>
+        </View>
+
+        {isAtLimit ? (
+          <View testID="media-limit-notice" style={styles.limitRow}>
+            <MaterialIcons name="check-circle-outline" size={15} color={Latte.subtext0} />
+            <Text style={styles.limitText}>{getLimitReachedMessage(MAX_MEDIA_PER_PLACE)}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    marginTop: 20,
+    gap: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Latte.subtext1,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  countBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: Latte.surface0,
+  },
+  countBadgeFull: {
+    backgroundColor: Latte.peach + '20',
+  },
+  countBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Latte.subtext1,
+  },
+  countBadgeTextFull: {
+    color: Latte.peach,
+  },
+  feedbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  feedbackError: {
+    backgroundColor: Latte.red + '10',
+    borderColor: Latte.red + '38',
+  },
+  feedbackInfo: {
+    backgroundColor: Latte.blue + '10',
+    borderColor: Latte.blue + '38',
+  },
+  feedbackIcon: {
+    marginTop: 1,
+  },
+  feedbackBody: {
+    flex: 1,
+    gap: 8,
+  },
+  feedbackText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  feedbackTextError: {
+    color: Latte.red,
+  },
+  feedbackTextInfo: {
+    color: Latte.text,
+  },
+  settingsButton: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: Latte.white,
+    borderWidth: 1,
+    borderColor: Latte.red + '55',
+  },
+  settingsButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Latte.red,
+  },
+  dismissButton: {
+    padding: 2,
+  },
+  card: {
+    backgroundColor: Latte.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Latte.surface0,
+    padding: 14,
+    gap: 12,
+  },
+  cardEmpty: {
+    borderColor: Latte.surface1,
+    borderStyle: 'dashed',
+    padding: 18,
+    gap: 14,
+  },
+  emptyHeader: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Latte.mauve + '14',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Latte.text,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: Latte.subtext0,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  grid: {
+    gap: 10,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tile: {
+    flex: 1,
+    aspectRatio: 4 / 3,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: Latte.mantle,
+    borderWidth: 1,
+    borderColor: Latte.surface0,
+  },
+  tileSpacer: {
+    flex: 1,
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  videoTile: {
+    flex: 1,
+    backgroundColor: Latte.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoBadge: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  videoBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Latte.white,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  cameraButton: {
+    backgroundColor: Latte.mauve + '14',
+    borderColor: Latte.mauve + '44',
+  },
+  galleryButton: {
+    backgroundColor: Latte.base,
+    borderColor: Latte.surface1,
+  },
+  actionButtonDisabled: {
+    backgroundColor: Latte.mantle,
+    borderColor: Latte.surface0,
+    opacity: 0.65,
+  },
+  actionButtonPressed: {
+    opacity: 0.75,
+  },
+  actionLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Latte.text,
+  },
+  cameraLabel: {
+    color: Latte.mauve,
+  },
+  actionLabelDisabled: {
+    color: Latte.overlay0,
+  },
+  limitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 2,
+  },
+  limitText: {
+    flex: 1,
+    fontSize: 12,
+    color: Latte.subtext0,
+    lineHeight: 17,
+  },
+});

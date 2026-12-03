@@ -25,6 +25,14 @@
     },
     "plugins": [
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Andia to access your photo library so you can attach travel photos and videos to stops.",
+          "cameraPermission": "Allow Andia to use your camera so you can capture photos and videos for a stop.",
+          "microphonePermission": "Allow Andia to use your microphone when recording videos for a stop."
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",

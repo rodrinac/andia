@@ -4,11 +4,12 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryBadge } from '@/components/category-badge';
+import { PlaceMediaSection } from '@/components/place-media-section';
 import { PlaceStatusActions } from '@/components/place-status-actions';
 import { PointMap } from '@/components/point-map/point-map';
 import { Fonts, Latte } from '@/constants/theme';
-import { useTripStore } from '@/store/trip-store';
-import { CATEGORY_CONFIG, type PlaceStatus } from '@/types/trip';
+import { getMediaForPlace, useTripStore } from '@/store/trip-store';
+import { CATEGORY_CONFIG, type MediaItem, type PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
 import { formatCoordinates, normalizeCoordinates } from '@/utils/coordinates';
 import { regionForPlace } from '@/utils/map-viewport';
@@ -48,6 +49,7 @@ export default function PlaceDetailScreen() {
   });
 
   const currentPlace = place;
+  const placeMedia = getMediaForPlace(state.media, currentPlace.id);
   const isNext =
     findNextStop(
       state.places.filter((stop) => stop.tripId === currentPlace.tripId),
@@ -56,6 +58,12 @@ export default function PlaceDetailScreen() {
 
   function handleStatus(status: PlaceStatus) {
     dispatch({ type: 'UPDATE_PLACE', place: { ...currentPlace, status } });
+  }
+
+  function handleAddMedia(items: MediaItem[]) {
+    for (const item of items) {
+      dispatch({ type: 'ADD_MEDIA', media: item });
+    }
   }
 
   function handleDelete() {
@@ -210,16 +218,12 @@ export default function PlaceDetailScreen() {
             </View>
           ) : null}
 
-          {/* Media placeholder */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Photos & Videos</Text>
-            <View style={styles.mediaPlaceholder}>
-              <MaterialIcons name="photo-camera" size={28} color={Latte.surface1} />
-              <Text style={styles.mediaPlaceholderText}>
-                Media capture coming in the next milestone
-              </Text>
-            </View>
-          </View>
+          <PlaceMediaSection
+            key={currentPlace.id}
+            placeId={currentPlace.id}
+            media={placeMedia}
+            onAddMedia={handleAddMedia}
+          />
         </View>
       </ScrollView>
     </View>
@@ -353,20 +357,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Latte.text,
     lineHeight: 22,
-  },
-  mediaPlaceholder: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Latte.surface1,
-    borderStyle: 'dashed',
-    paddingVertical: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  mediaPlaceholderText: {
-    fontSize: 13,
-    color: Latte.overlay0,
   },
 });
