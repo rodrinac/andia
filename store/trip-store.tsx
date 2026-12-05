@@ -1,5 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
+
+import {
+  getMediaRootUri,
+  mediaStorageAdapter,
+  supportsDurableMedia,
+} from '@/utils/media-file-system';
+import { removeAllStoredMedia, removeStoredMediaFiles } from '@/utils/media-storage';
+import type { MediaItem } from '@/types/trip';
 
 import {
   canAddMediaToPlace,
@@ -45,6 +53,7 @@ const TripContext = createContext<TripContextValue>({
 export function TripProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(tripReducer, initialState);
   const [loaded, setLoaded] = useState(false);
+  const previousMediaRef = useRef<MediaItem[] | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -81,6 +90,35 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
       );
     }
   }, [state, loaded]);
+
+  // Deleting a stop, a trip, or all data also removes the media files copied
+  // into app storage, so removed photos and videos do not linger on disk.
+  useEffect(() => {
+    if (!loaded) return;
+
+    const previousMedia = previousMediaRef.current;
+    previousMediaRef.current = state.media;
+
+    if (!previousMedia || !supportsDurableMedia) return;
+
+    const currentUris = new Set(state.media.map((item) => item.uri));
+    const removedUris = previousMedia
+      .filter((item) => !currentUris.has(item.uri))
+      .map((item) => item.uri);
+
+    if (removedUris.length === 0) return;
+
+    try {
+      const rootUri = getMediaRootUri();
+      if (state.media.length === 0) {
+        removeAllStoredMedia(mediaStorageAdapter, rootUri);
+      } else {
+        removeStoredMediaFiles(mediaStorageAdapter, rootUri, removedUris);
+      }
+    } catch {
+      // Cleanup is best-effort and must never block the app.
+    }
+  }, [state.media, loaded]);
 
   return (
     <TripContext.Provider value={{ state, dispatch, loaded }}>{children}</TripContext.Provider>

@@ -89,6 +89,9 @@ test('attaches photos and videos from the place screen and enforces the 4-item l
   await expect(placeScreen).toBeVisible();
   await expect(placeScreen.getByTestId('media-count-badge')).toHaveText('0 / 4');
   await expect(placeScreen.getByTestId('media-empty-state')).toBeVisible();
+  await expect(placeScreen.getByTestId('media-storage-note')).toContainText(
+    'only for this browser session',
+  );
 
   const cameraButton = placeScreen.getByTestId('media-camera-button');
   const galleryButton = placeScreen.getByTestId('media-gallery-button');

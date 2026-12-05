@@ -220,6 +220,7 @@ export default function PlaceDetailScreen() {
 
           <PlaceMediaSection
             key={currentPlace.id}
+            tripId={currentPlace.tripId}
             placeId={currentPlace.id}
             media={placeMedia}
             onAddMedia={handleAddMedia}
