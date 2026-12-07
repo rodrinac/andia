@@ -66,6 +66,18 @@ export default function PlaceDetailScreen() {
     }
   }
 
+  function handleUpdateMedia(item: MediaItem) {
+    dispatch({ type: 'UPDATE_MEDIA', media: item });
+  }
+
+  function handleRemoveMedia(id: string) {
+    dispatch({ type: 'REMOVE_MEDIA', id });
+  }
+
+  function handleReorderMedia(orderedIds: string[]) {
+    dispatch({ type: 'REORDER_MEDIA', placePinId: currentPlace.id, orderedIds });
+  }
+
   function handleDelete() {
     const placeId = place!.id;
     const placeTitle = place!.title;
@@ -223,6 +235,9 @@ export default function PlaceDetailScreen() {
             placeId={currentPlace.id}
             media={placeMedia}
             onAddMedia={handleAddMedia}
+            onUpdateMedia={handleUpdateMedia}
+            onRemoveMedia={handleRemoveMedia}
+            onReorderMedia={handleReorderMedia}
           />
         </View>
       </ScrollView>

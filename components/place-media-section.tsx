@@ -18,20 +18,35 @@ import {
   type MediaFeedback,
   type MediaSource,
 } from '@/utils/media-picker';
+import { moveMediaId, sortMediaForGallery } from '@/utils/media-gallery';
+
+import { MediaViewer } from './media-viewer';
 
 interface PlaceMediaSectionProps {
   placeId: string;
   media: MediaItem[];
   onAddMedia: (items: MediaItem[]) => void;
+  onUpdateMedia: (item: MediaItem) => void;
+  onRemoveMedia: (id: string) => void;
+  onReorderMedia: (orderedIds: string[]) => void;
 }
 
 const isWeb = Platform.OS === 'web';
 
-export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSectionProps) {
+export function PlaceMediaSection({
+  placeId,
+  media,
+  onAddMedia,
+  onUpdateMedia,
+  onRemoveMedia,
+  onReorderMedia,
+}: PlaceMediaSectionProps) {
   const [isPicking, setIsPicking] = useState(false);
+  const [viewerId, setViewerId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<MediaFeedback | null>(null);
   const pickingLockRef = useRef(false);
 
+  const orderedMedia = sortMediaForGallery(media);
   const remaining = remainingMediaSlots(media.length, MAX_MEDIA_PER_PLACE);
   const isAtLimit = remaining === 0;
   const buttonsDisabled = isAtLimit || isPicking;
@@ -108,6 +123,24 @@ export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSect
       pickingLockRef.current = false;
       setIsPicking(false);
     }
+  }
+
+  function handleMove(id: string, step: -1 | 1) {
+    onReorderMedia(
+      moveMediaId(
+        orderedMedia.map((item) => item.id),
+        id,
+        step,
+      ),
+    );
+  }
+
+  function handleCaption(item: MediaItem, caption: string | undefined) {
+    onUpdateMedia({ ...item, caption });
+  }
+
+  function handleRemove(id: string) {
+    onRemoveMedia(id);
   }
 
   function handleOpenSettings() {
@@ -195,18 +228,23 @@ export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSect
           </View>
         ) : (
           <View testID="media-preview-list" style={styles.grid}>
-            {[media.slice(0, 2), media.slice(2, 4)]
+            {[orderedMedia.slice(0, 2), orderedMedia.slice(2, 4)]
               .filter((row) => row.length > 0)
               .map((row, rowIndex) => (
                 <View key={rowIndex} style={styles.gridRow}>
                   {row.map((item, colIndex) => {
                     const index = rowIndex * 2 + colIndex;
                     return (
-                      <View
+                      <Pressable
                         key={item.id}
                         testID={`media-item-${index}`}
-                        accessibilityLabel={`${item.type === 'video' ? 'Video' : 'Photo'} ${index + 1} of ${media.length}`}
-                        style={styles.tile}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${item.type === 'video' ? 'video' : 'photo'} ${index + 1} of ${media.length}`}
+                        onPress={() => setViewerId(item.id)}
+                        style={({ pressed }) => [
+                          styles.tile,
+                          pressed && styles.actionButtonPressed,
+                        ]}
                       >
                         {item.type === 'video' ? (
                           <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
@@ -228,7 +266,7 @@ export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSect
                             accessibilityLabel={`Photo ${index + 1}`}
                           />
                         )}
-                      </View>
+                      </Pressable>
                     );
                   })}
                   {row.length === 1 ? <View style={styles.tileSpacer} /> : null}
@@ -308,6 +346,17 @@ export function PlaceMediaSection({ placeId, media, onAddMedia }: PlaceMediaSect
           </View>
         ) : null}
       </View>
+
+      <MediaViewer
+        visible={viewerId !== null}
+        media={orderedMedia}
+        activeId={viewerId}
+        onChangeActive={setViewerId}
+        onClose={() => setViewerId(null)}
+        onUpdateCaption={handleCaption}
+        onMove={handleMove}
+        onRemove={handleRemove}
+      />
     </View>
   );
 }
