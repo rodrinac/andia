@@ -184,3 +184,44 @@ test('attaches photos and videos from the place screen and enforces the 4-item l
   await expect(page.getByTestId('media-camera-button')).toBeEnabled();
   await expect(page.getByTestId('media-gallery-button')).toBeEnabled();
 });
+
+test('opens the viewer to reorder, caption, and remove place media', async ({ page }) => {
+  await seedTwoPlaces(page);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await page
+    .getByTestId('timeline-place-title')
+    .filter({ hasText: /^Colosseum$/ })
+    .click();
+  const placeScreen = page.getByTestId('place-screen');
+  await expect(placeScreen).toBeVisible();
+
+  for (const [index, name] of ['first.png', 'second.png'].entries()) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      placeScreen.getByTestId('media-gallery-button').click(),
+    ]);
+    await chooser.setFiles({ name, mimeType: 'image/png', buffer: TINY_PNG });
+    await expect(placeScreen.getByTestId('media-count-badge')).toHaveText(`${index + 1} / 4`);
+  }
+  await expect(placeScreen.getByTestId('media-count-badge')).toHaveText('2 / 4');
+
+  await placeScreen.getByTestId('media-item-0').click();
+  const viewer = page.getByTestId('media-viewer');
+  await expect(viewer.getByTestId('media-viewer-counter')).toHaveText('1 / 2');
+  await viewer.getByTestId('media-viewer-move-right').click();
+  await expect(viewer.getByTestId('media-viewer-counter')).toHaveText('2 / 2');
+
+  await viewer.getByTestId('media-viewer-caption').fill('  Golden hour  ');
+  await viewer.getByTestId('media-viewer-caption-save').click();
+  await viewer.getByTestId('media-viewer-close').click();
+
+  const saved = await page.evaluate((key) => {
+    const parsed = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+    return parsed.media
+      .filter((item: { placePinId: string }) => item.placePinId === 'place-colosseum')
+      .sort((a: { sortOrder: number }, b: { sortOrder: number }) => a.sortOrder - b.sortOrder)
+      .map((item: { uri: string; caption?: string }) => item.caption ?? null);
+  }, STORAGE_KEY);
+  expect(saved).toEqual([null, 'Golden hour']);
+});
