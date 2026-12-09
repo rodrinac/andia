@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:unit": "node --experimental-strip-types --test store/trip-state.test.ts utils/coordinates.test.ts utils/media-picker.test.ts utils/next-stop.test.ts utils/map-viewport.test.ts utils/map-camera.test.ts utils/map-filters.test.ts utils/media-gallery.test.ts utils/pin-marker.test.ts utils/stop-order.test.ts",
+    "test:unit": "node --experimental-strip-types --test store/trip-state.test.ts utils/album.test.ts utils/coordinates.test.ts utils/media-picker.test.ts utils/next-stop.test.ts utils/map-viewport.test.ts utils/map-camera.test.ts utils/map-filters.test.ts utils/media-gallery.test.ts utils/pin-marker.test.ts utils/stop-order.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e:web": "playwright test",
