@@ -1,0 +1,252 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const STORAGE_KEY = 'andia_trip_data';
+
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test.use({ timezoneId: 'Europe/Rome' });
+
+async function seedStorage(page: Page, payload: unknown) {
+  await page.addInitScript(
+    ({ key, data }) => {
+      if (!window.localStorage.getItem(key)) {
+        window.localStorage.setItem(key, JSON.stringify(data));
+      }
+    },
+    { key: STORAGE_KEY, data: payload },
+  );
+}
+
+test('shows useful empty state when trip has no media and navigates to Timeline', async ({
+  page,
+}) => {
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Rome',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-11',
+        destinations: ['Rome'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      {
+        id: 'place-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        sequenceOrder: 0,
+        status: 'planned',
+      },
+    ],
+    media: [],
+  });
+
+  await page.goto('/album');
+
+  const album = page.getByTestId('album-screen');
+  await expect(album).toBeVisible();
+  await expect(album.getByTestId('album-trip-title')).toHaveText('Rome');
+  await expect(album.getByTestId('album-empty-state')).toBeVisible();
+  await expect(album.getByTestId('album-empty-state')).toContainText('No memories yet');
+  await expect(album.getByTestId('album-empty-state')).toContainText('Timeline');
+
+  await album.getByTestId('album-go-timeline').click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByTestId('timeline-place-title').filter({ hasText: 'Colosseum' }),
+  ).toBeVisible();
+});
+
+test('groups media by day and stop in timeline order and isolates albums per trip', async ({
+  page,
+}) => {
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Rome',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-12',
+        destinations: ['Rome'],
+      },
+      {
+        id: 'trip-kyoto',
+        title: 'Kyoto',
+        emoji: '⛩️',
+        startDate: '2027-05-01',
+        endDate: '2027-05-01',
+        destinations: ['Kyoto'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      // Stored out of timeline order to assert album sorts by timeline order (09:00 before 15:00).
+      {
+        id: 'rome-pantheon',
+        tripId: 'trip-rome',
+        title: 'Pantheon',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '15:00',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+      {
+        id: 'rome-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '09:00',
+        sequenceOrder: 1,
+        status: 'visited',
+      },
+      // Stop without media should not render in the album.
+      {
+        id: 'rome-trevi',
+        tripId: 'trip-rome',
+        title: 'Trevi Fountain',
+        city: 'Rome',
+        category: 'photo-spot',
+        date: '2027-04-11',
+        sequenceOrder: 0,
+        status: 'planned',
+      },
+      {
+        id: 'rome-vatican',
+        tripId: 'trip-rome',
+        title: 'Vatican Museums',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-12',
+        sequenceOrder: 0,
+        status: 'planned',
+      },
+      {
+        id: 'kyoto-fushimi',
+        tripId: 'trip-kyoto',
+        title: 'Fushimi Inari',
+        city: 'Kyoto',
+        category: 'photo-spot',
+        date: '2027-05-01',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+    ],
+    media: [
+      // Stored out of sortOrder to assert media order follows sortOrder ascending.
+      {
+        id: 'm-col-2',
+        placePinId: 'rome-colosseum',
+        type: 'video',
+        uri: 'https://example.com/arena.mp4',
+        createdAt: '2027-04-10T09:20:00Z',
+        caption: 'Arena walkthrough',
+        sortOrder: 1,
+      },
+      {
+        id: 'm-col-1',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:10:00Z',
+        caption: 'Morning light',
+        sortOrder: 0,
+      },
+      {
+        id: 'm-pan-1',
+        placePinId: 'rome-pantheon',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T15:10:00Z',
+        caption: 'Oculus',
+        sortOrder: 0,
+      },
+      {
+        id: 'm-vat-1',
+        placePinId: 'rome-vatican',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-12T11:00:00Z',
+        sortOrder: 0,
+      },
+      {
+        id: 'm-kyo-1',
+        placePinId: 'kyoto-fushimi',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-05-01T08:00:00Z',
+        caption: 'Red torii gates',
+        sortOrder: 0,
+      },
+    ],
+  });
+
+  await page.goto('/album');
+
+  const album = page.getByTestId('album-screen');
+  await expect(album.getByTestId('album-trip-title')).toHaveText('Rome');
+  await expect(album.getByTestId('album-trip-meta')).toHaveText('4 memories · 3 stops');
+
+  // Day 2 has no media, so Day 1 and Day 3 appear with accurate trip day numbers.
+  await expect(album.getByTestId('album-day-1')).toBeVisible();
+  await expect(album.getByTestId('album-day-2')).toHaveCount(0);
+  await expect(album.getByTestId('album-day-3')).toBeVisible();
+  await expect(album.getByTestId('album-place-rome-trevi')).toHaveCount(0);
+  await expect(album.getByTestId('album-place-kyoto-fushimi')).toHaveCount(0);
+
+  // Within Day 1, Colosseum (09:00) renders before Pantheon (15:00).
+  const day1Places = await album
+    .getByTestId('album-day-1')
+    .getByTestId('album-place-title')
+    .allTextContents();
+  expect(day1Places).toEqual(['Colosseum', 'Pantheon']);
+
+  // Within Colosseum, sortOrder 0 (photo + caption) precedes sortOrder 1 (video + caption).
+  await expect(album.getByTestId('album-photo-image-rome-colosseum-0')).toBeVisible();
+  await expect(album.getByTestId('album-media-caption-rome-colosseum-0')).toHaveText(
+    'Morning light',
+  );
+  await expect(album.getByTestId('album-video-badge-rome-colosseum-1')).toContainText('Video');
+  await expect(album.getByTestId('album-media-caption-rome-colosseum-1')).toHaveText(
+    'Arena walkthrough',
+  );
+
+  // Tapping a media item opens the full-screen viewer with its caption.
+  await album.getByTestId('album-media-item-rome-colosseum-0').click();
+  await expect(page.getByTestId('media-viewer')).toBeVisible();
+  await expect(page.getByTestId('media-viewer-counter')).toHaveText('1 / 2');
+  await expect(page.getByTestId('media-viewer-caption')).toHaveValue('Morning light');
+  await page.getByTestId('media-viewer-close').click();
+  await expect(page.getByTestId('media-viewer')).toHaveCount(0);
+
+  // Switching trip shows Kyoto's own isolated album.
+  await album.getByTestId('album-switch-trip').click();
+  await expect(album.getByTestId('album-trip-switcher')).toBeVisible();
+  await album.getByTestId('album-trip-option-trip-kyoto').click();
+
+  await expect(album.getByTestId('album-trip-title')).toHaveText('Kyoto');
+  await expect(album.getByTestId('album-trip-meta')).toHaveText('1 memory · 1 stop');
+  await expect(album.getByTestId('album-place-kyoto-fushimi')).toBeVisible();
+  await expect(album.getByTestId('album-media-caption-kyoto-fushimi-0')).toHaveText(
+    'Red torii gates',
+  );
+  await expect(album.getByTestId('album-place-rome-colosseum')).toHaveCount(0);
+
+  // Tapping the stop header navigates to that stop's detail page.
+  await album.getByTestId('album-place-link-kyoto-fushimi').click();
+  await expect(page.getByTestId('place-screen')).toBeVisible();
+  await expect(page.getByTestId('place-screen')).toContainText('Fushimi Inari');
+});
