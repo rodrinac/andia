@@ -97,6 +97,18 @@ Join our community of developers creating universal apps.
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
 
+## Media storage
+
+Photos and videos picked on a place screen are copied into the app's own documents folder on iOS and Android:
+
+```
+<Documents>/media/<tripId>/<placePinId>/<mediaId>.<ext>
+```
+
+`MediaItem.uri` points at that durable copy, so gallery items survive airplane mode and app restarts. Deleting a stop, a trip, or all data removes the copied files with it.
+
+The web build has no durable file API in this app, so picked media keeps its `blob:` URI and lasts only for the browser session; the place screen says so under the gallery. Web persistence would need IndexedDB, tracked separately.
+
 ## E2E testing
 
 This project includes two E2E setups:

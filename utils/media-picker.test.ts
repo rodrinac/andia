@@ -111,8 +111,33 @@ describe('buildMediaItemsFromAssets', () => {
     });
 
     assert.deepEqual(result.items, []);
+    assert.deepEqual(result.acceptedAssets, []);
     assert.equal(result.skippedDueToLimit, 1);
     assert.equal(result.skippedInvalid, 0);
+  });
+
+  it('returns accepted assets in the same order as the created items for disk copies', () => {
+    const result = buildMediaItemsFromAssets({
+      placePinId: 'place-1',
+      existingCount: 0,
+      createId: (() => {
+        let n = 0;
+        return () => `media-${++n}`;
+      })(),
+      assets: [
+        { uri: 'file:///first.png', type: 'image', fileName: 'first.png' },
+        { uri: 'file:///second.mp4', type: 'video', fileName: 'second.mp4' },
+      ],
+    });
+
+    assert.deepEqual(
+      result.items.map((item) => item.uri),
+      ['file:///first.png', 'file:///second.mp4'],
+    );
+    assert.deepEqual(
+      result.acceptedAssets.map((asset) => asset.fileName),
+      ['first.png', 'second.mp4'],
+    );
   });
 });
 

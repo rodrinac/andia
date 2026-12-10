@@ -19,10 +19,21 @@ import {
   type MediaSource,
 } from '@/utils/media-picker';
 import { moveMediaId, sortMediaForGallery } from '@/utils/media-gallery';
+import {
+  getMediaRootUri,
+  mediaStorageAdapter,
+  supportsDurableMedia,
+} from '@/utils/media-file-system';
+import {
+  getPersistenceFailureMessage,
+  persistMediaFiles,
+  WEB_MEDIA_SESSION_NOTE,
+} from '@/utils/media-storage';
 
 import { MediaViewer } from './media-viewer';
 
 interface PlaceMediaSectionProps {
+  tripId: string;
   placeId: string;
   media: MediaItem[];
   onAddMedia: (items: MediaItem[]) => void;
@@ -34,6 +45,7 @@ interface PlaceMediaSectionProps {
 const isWeb = Platform.OS === 'web';
 
 export function PlaceMediaSection({
+  tripId,
   placeId,
   media,
   onAddMedia,
@@ -93,7 +105,7 @@ export function PlaceMediaSection({
         return;
       }
 
-      const { items, skippedDueToLimit } = buildMediaItemsFromAssets({
+      const { items, acceptedAssets, skippedDueToLimit } = buildMediaItemsFromAssets({
         placePinId: placeId,
         assets: result.assets,
         existingCount: media.length,
@@ -101,11 +113,36 @@ export function PlaceMediaSection({
         max: MAX_MEDIA_PER_PLACE,
       });
 
-      if (items.length > 0) {
-        onAddMedia(items);
+      let storedItems = items;
+      let failedToStore = 0;
+
+      if (supportsDurableMedia && items.length > 0) {
+        try {
+          const stored = persistMediaFiles({
+            adapter: mediaStorageAdapter,
+            rootUri: getMediaRootUri(),
+            tripId,
+            placePinId: placeId,
+            entries: items.map((item, index) => ({
+              item,
+              asset: acceptedAssets[index] ?? { uri: item.uri },
+            })),
+          });
+          storedItems = stored.items;
+          failedToStore = stored.failedIds.length;
+        } catch {
+          // Storage unavailable (e.g. permission or disk issue): keep session URIs.
+          failedToStore = items.length;
+        }
       }
 
-      if (skippedDueToLimit > 0) {
+      if (storedItems.length > 0) {
+        onAddMedia(storedItems);
+      }
+
+      if (failedToStore > 0) {
+        setFeedback({ tone: 'error', message: getPersistenceFailureMessage(failedToStore) });
+      } else if (skippedDueToLimit > 0) {
         setFeedback({
           tone: 'info',
           message:
@@ -357,6 +394,12 @@ export function PlaceMediaSection({
         onMove={handleMove}
         onRemove={handleRemove}
       />
+
+      {!supportsDurableMedia ? (
+        <Text testID="media-storage-note" style={styles.storageNote}>
+          {WEB_MEDIA_SESSION_NOTE}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -581,6 +624,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: Latte.subtext0,
+    lineHeight: 17,
+  },
+  storageNote: {
+    fontSize: 12,
+    color: Latte.overlay0,
     lineHeight: 17,
   },
 });

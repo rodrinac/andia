@@ -21,6 +21,8 @@ export interface MediaFeedback {
 
 export interface BuiltMediaResult {
   items: MediaItem[];
+  /** Accepted assets in the same order as `items`, used when copying files to disk. */
+  acceptedAssets: (PickedAssetLike & { uri: string })[];
   skippedDueToLimit: number;
   skippedInvalid: number;
 }
@@ -129,7 +131,7 @@ export function buildMediaItemsFromAssets({
     sortOrder: baseOrder + index,
   }));
 
-  return { items, skippedDueToLimit, skippedInvalid };
+  return { items, acceptedAssets: accepted, skippedDueToLimit, skippedInvalid };
 }
 
 /** Clear, actionable feedback when camera or photo library permission is not granted. */
