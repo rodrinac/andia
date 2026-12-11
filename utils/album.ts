@@ -27,10 +27,50 @@ export interface AlbumDaySection {
   mediaCount: number;
 }
 
+export interface AlbumHighlightItem {
+  media: MediaItem;
+  place: PlacePin;
+  dayNumber: number;
+  date: string;
+}
+
 export interface TripAlbum {
   days: AlbumDaySection[];
   totalMedia: number;
   totalPlacesWithMedia: number;
+}
+
+interface TimelineDayStops {
+  date: string;
+  dayNumber: number;
+  stops: PlacePin[];
+}
+
+function getTimelineDayStops(
+  trip: Pick<Trip, 'id' | 'startDate' | 'endDate'> | undefined,
+  places: readonly PlacePin[],
+): TimelineDayStops[] {
+  if (!trip || !isIsoDate(trip.startDate) || !isIsoDate(trip.endDate)) {
+    return [];
+  }
+  if (trip.startDate > trip.endDate) {
+    return [];
+  }
+
+  const tripDays = getDaysBetween(trip.startDate, trip.endDate).slice(0, MAX_TRIP_DAYS);
+  const placesByDate = new Map<string, PlacePin[]>();
+  for (const place of places) {
+    if (place.tripId !== trip.id) continue;
+    const list = placesByDate.get(place.date);
+    if (list) list.push(place);
+    else placesByDate.set(place.date, [place]);
+  }
+
+  return tripDays.map((date, index) => ({
+    date,
+    dayNumber: index + 1,
+    stops: orderDayStops(placesByDate.get(date) ?? []),
+  }));
 }
 
 /**
@@ -52,32 +92,20 @@ export function buildTripAlbum(
   places: readonly PlacePin[],
   media: readonly MediaItem[],
 ): TripAlbum {
-  if (!trip || !isIsoDate(trip.startDate) || !isIsoDate(trip.endDate)) {
+  const timelineDays = getTimelineDayStops(trip, places);
+  if (timelineDays.length === 0) {
     return { days: [], totalMedia: 0, totalPlacesWithMedia: 0 };
-  }
-  if (trip.startDate > trip.endDate) {
-    return { days: [], totalMedia: 0, totalPlacesWithMedia: 0 };
-  }
-
-  const tripDays = getDaysBetween(trip.startDate, trip.endDate).slice(0, MAX_TRIP_DAYS);
-  const placesByDate = new Map<string, PlacePin[]>();
-  for (const place of places) {
-    if (place.tripId !== trip.id) continue;
-    const list = placesByDate.get(place.date);
-    if (list) list.push(place);
-    else placesByDate.set(place.date, [place]);
   }
 
   const days: AlbumDaySection[] = [];
   let totalMedia = 0;
   let totalPlacesWithMedia = 0;
 
-  tripDays.forEach((date, index) => {
-    const dayStops = orderDayStops(placesByDate.get(date) ?? []);
+  for (const { date, dayNumber, stops } of timelineDays) {
     const placeSections: AlbumPlaceSection[] = [];
     let dayMediaCount = 0;
 
-    for (const place of dayStops) {
+    for (const place of stops) {
       const placeMedia = getMediaForPlace(media, place.id);
       if (placeMedia.length === 0) continue;
       placeSections.push({ place, media: placeMedia });
@@ -87,14 +115,79 @@ export function buildTripAlbum(
     if (placeSections.length > 0) {
       days.push({
         date,
-        dayNumber: index + 1,
+        dayNumber,
         places: placeSections,
         mediaCount: dayMediaCount,
       });
       totalMedia += dayMediaCount;
       totalPlacesWithMedia += placeSections.length;
     }
-  });
+  }
 
   return { days, totalMedia, totalPlacesWithMedia };
+}
+
+/**
+ * Builds the active trip's curated highlights sequence ordered by persisted `storyOrder`
+ * (falling back to timeline and gallery order for items without a `storyOrder`),
+ * independent of the itinerary order.
+ */
+export function buildTripHighlights(
+  trip: Pick<Trip, 'id' | 'startDate' | 'endDate'> | undefined,
+  places: readonly PlacePin[],
+  media: readonly MediaItem[],
+): AlbumHighlightItem[] {
+  const timelineDays = getTimelineDayStops(trip, places);
+  if (timelineDays.length === 0) return [];
+
+  const placeMeta = new Map<
+    string,
+    { place: PlacePin; dayNumber: number; date: string; timelineRank: number }
+  >();
+  let timelineRank = 0;
+
+  for (const { date, dayNumber, stops } of timelineDays) {
+    for (const place of stops) {
+      placeMeta.set(place.id, { place, dayNumber, date, timelineRank });
+      timelineRank += 1;
+    }
+  }
+
+  const entries: Array<{
+    item: AlbumHighlightItem;
+    timelineRank: number;
+    index: number;
+  }> = [];
+
+  media.forEach((item, index) => {
+    if (!item.isHighlight) return;
+    const meta = placeMeta.get(item.placePinId);
+    if (!meta) return;
+    entries.push({
+      item: {
+        media: item,
+        place: meta.place,
+        dayNumber: meta.dayNumber,
+        date: meta.date,
+      },
+      timelineRank: meta.timelineRank,
+      index,
+    });
+  });
+
+  entries.sort((a, b) => {
+    const orderA = a.item.media.storyOrder;
+    const orderB = b.item.media.storyOrder;
+    const hasA = orderA !== undefined;
+    const hasB = orderB !== undefined;
+    if (hasA !== hasB) return hasA ? -1 : 1;
+    if (hasA && hasB && orderA !== orderB) return orderA - orderB;
+    return (
+      a.timelineRank - b.timelineRank ||
+      a.item.media.sortOrder - b.item.media.sortOrder ||
+      a.index - b.index
+    );
+  });
+
+  return entries.map(({ item }) => item);
 }

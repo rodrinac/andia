@@ -42,6 +42,8 @@ export interface MediaItem {
   createdAt: string;
   caption?: string;
   sortOrder: number;
+  isHighlight?: boolean;
+  storyOrder?: number;
 }
 
 export const CATEGORY_CONFIG: Record<

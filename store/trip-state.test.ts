@@ -8,6 +8,7 @@ import {
   canAddMediaToPlace,
   CURRENT_SCHEMA_VERSION,
   getMediaForPlace,
+  getTripHighlightMedia,
   initialState,
   MAX_MEDIA_PER_PLACE,
   normalizeLoadedState,
@@ -300,6 +301,98 @@ describe('media actions in tripReducer', () => {
       }),
       partial,
     );
+  });
+
+  it('toggles highlights and reorders story sequence per trip without altering itinerary or gallery order', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-2', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-3', placePinId: 'place-2' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 't2-1', placePinId: 'place-3' }),
+    });
+
+    // Toggle highlights on trip-1 (m-2, then m-3) and trip-2 (t2-1).
+    state = tripReducer(state, { type: 'TOGGLE_MEDIA_HIGHLIGHT', id: 'm-2' });
+    state = tripReducer(state, { type: 'TOGGLE_MEDIA_HIGHLIGHT', id: 'm-3' });
+    state = tripReducer(state, { type: 'TOGGLE_MEDIA_HIGHLIGHT', id: 't2-1' });
+
+    assert.deepEqual(
+      getTripHighlightMedia(state.media, state.places, 'trip-1').map((item) => [
+        item.id,
+        item.storyOrder,
+      ]),
+      [
+        ['m-2', 0],
+        ['m-3', 1],
+      ],
+    );
+    assert.deepEqual(
+      getTripHighlightMedia(state.media, state.places, 'trip-2').map((item) => [
+        item.id,
+        item.storyOrder,
+      ]),
+      [['t2-1', 0]],
+    );
+
+    const placesBefore = state.places;
+    const place1GalleryBefore = getMediaForPlace(state.media, 'place-1').map((item) => item.id);
+
+    // Reorder trip-1 story (m-3 before m-2) without changing trip-2 or itinerary/gallery order.
+    state = tripReducer(state, {
+      type: 'REORDER_STORY',
+      tripId: 'trip-1',
+      orderedIds: ['m-3', 't2-1', 'm-2', 'm-1'],
+    });
+    assert.deepEqual(
+      getTripHighlightMedia(state.media, state.places, 'trip-1').map((item) => [
+        item.id,
+        item.storyOrder,
+      ]),
+      [
+        ['m-3', 0],
+        ['m-2', 1],
+      ],
+    );
+    assert.equal(state.places, placesBefore);
+    assert.deepEqual(
+      getMediaForPlace(state.media, 'place-1').map((item) => item.id),
+      place1GalleryBefore,
+    );
+    assert.deepEqual(
+      getTripHighlightMedia(state.media, state.places, 'trip-2').map((item) => [
+        item.id,
+        item.storyOrder,
+      ]),
+      [['t2-1', 0]],
+    );
+
+    // Unhighlighting m-3 compacts m-2 to storyOrder 0.
+    state = tripReducer(state, { type: 'TOGGLE_MEDIA_HIGHLIGHT', id: 'm-3' });
+    assert.deepEqual(
+      getTripHighlightMedia(state.media, state.places, 'trip-1').map((item) => [
+        item.id,
+        item.storyOrder,
+      ]),
+      [['m-2', 0]],
+    );
+    const unmarked = state.media.find((item) => item.id === 'm-3');
+    assert.equal(unmarked?.isHighlight, undefined);
+    assert.equal(unmarked?.storyOrder, undefined);
+
+    // Round-trip persistence keeps highlight state and story order intact.
+    const reloaded = normalizeLoadedState(JSON.parse(JSON.stringify(serializeTripState(state))));
+    assert.deepEqual(reloaded, state);
   });
 });
 

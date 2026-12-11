@@ -78,6 +78,10 @@ export default function PlaceDetailScreen() {
     dispatch({ type: 'REORDER_MEDIA', placePinId: currentPlace.id, orderedIds });
   }
 
+  function handleToggleMediaHighlight(id: string) {
+    dispatch({ type: 'TOGGLE_MEDIA_HIGHLIGHT', id });
+  }
+
   function handleDelete() {
     const placeId = place!.id;
     const placeTitle = place!.title;
@@ -239,6 +243,7 @@ export default function PlaceDetailScreen() {
             onUpdateMedia={handleUpdateMedia}
             onRemoveMedia={handleRemoveMedia}
             onReorderMedia={handleReorderMedia}
+            onToggleHighlight={handleToggleMediaHighlight}
           />
         </View>
       </ScrollView>

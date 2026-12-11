@@ -40,6 +40,7 @@ interface PlaceMediaSectionProps {
   onUpdateMedia: (item: MediaItem) => void;
   onRemoveMedia: (id: string) => void;
   onReorderMedia: (orderedIds: string[]) => void;
+  onToggleHighlight: (id: string) => void;
 }
 
 const isWeb = Platform.OS === 'web';
@@ -52,6 +53,7 @@ export function PlaceMediaSection({
   onUpdateMedia,
   onRemoveMedia,
   onReorderMedia,
+  onToggleHighlight,
 }: PlaceMediaSectionProps) {
   const [isPicking, setIsPicking] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -272,38 +274,60 @@ export function PlaceMediaSection({
                   {row.map((item, colIndex) => {
                     const index = rowIndex * 2 + colIndex;
                     return (
-                      <Pressable
-                        key={item.id}
-                        testID={`media-item-${index}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open ${item.type === 'video' ? 'video' : 'photo'} ${index + 1} of ${media.length}`}
-                        onPress={() => setViewerId(item.id)}
-                        style={({ pressed }) => [
-                          styles.tile,
-                          pressed && styles.actionButtonPressed,
-                        ]}
-                      >
-                        {item.type === 'video' ? (
-                          <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
-                            <MaterialIcons
-                              name="play-circle-outline"
-                              size={34}
-                              color={Latte.white}
-                            />
-                            <View testID="media-video-badge" style={styles.videoBadge}>
-                              <MaterialIcons name="videocam" size={12} color={Latte.white} />
-                              <Text style={styles.videoBadgeText}>Video</Text>
+                      <View key={item.id} style={styles.tile}>
+                        <Pressable
+                          testID={`media-item-${index}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Open ${item.type === 'video' ? 'video' : 'photo'} ${index + 1} of ${media.length}`}
+                          onPress={() => setViewerId(item.id)}
+                          style={({ pressed }) => [
+                            styles.tilePress,
+                            pressed && styles.actionButtonPressed,
+                          ]}
+                        >
+                          {item.type === 'video' ? (
+                            <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
+                              <MaterialIcons
+                                name="play-circle-outline"
+                                size={34}
+                                color={Latte.white}
+                              />
+                              <View testID="media-video-badge" style={styles.videoBadge}>
+                                <MaterialIcons name="videocam" size={12} color={Latte.white} />
+                                <Text style={styles.videoBadgeText}>Video</Text>
+                              </View>
                             </View>
-                          </View>
-                        ) : (
-                          <Image
-                            source={{ uri: item.uri }}
-                            style={styles.photoImage}
-                            contentFit="cover"
-                            accessibilityLabel={`Photo ${index + 1}`}
+                          ) : (
+                            <Image
+                              source={{ uri: item.uri }}
+                              style={styles.photoImage}
+                              contentFit="cover"
+                              accessibilityLabel={`Photo ${index + 1}`}
+                            />
+                          )}
+                        </Pressable>
+                        <Pressable
+                          testID={`media-highlight-toggle-${index}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            item.isHighlight ? 'Remove from highlights' : 'Mark as highlight'
+                          }
+                          accessibilityState={{ selected: Boolean(item.isHighlight) }}
+                          onPress={() => onToggleHighlight(item.id)}
+                          hitSlop={6}
+                          style={({ pressed }) => [
+                            styles.highlightToggle,
+                            item.isHighlight && styles.highlightToggleActive,
+                            pressed && styles.actionButtonPressed,
+                          ]}
+                        >
+                          <MaterialIcons
+                            name={item.isHighlight ? 'star' : 'star-border'}
+                            size={15}
+                            color={Latte.white}
                           />
-                        )}
-                      </Pressable>
+                        </Pressable>
+                      </View>
                     );
                   })}
                   {row.length === 1 ? <View style={styles.tileSpacer} /> : null}
@@ -393,6 +417,7 @@ export function PlaceMediaSection({
         onUpdateCaption={handleCaption}
         onMove={handleMove}
         onRemove={handleRemove}
+        onToggleHighlight={onToggleHighlight}
       />
 
       {!supportsDurableMedia ? (
@@ -541,6 +566,23 @@ const styles = StyleSheet.create({
     backgroundColor: Latte.mantle,
     borderWidth: 1,
     borderColor: Latte.surface0,
+  },
+  tilePress: {
+    flex: 1,
+  },
+  highlightToggle: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(17, 17, 27, 0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  highlightToggleActive: {
+    backgroundColor: Latte.yellow,
   },
   tileSpacer: {
     flex: 1,

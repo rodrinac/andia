@@ -250,3 +250,145 @@ test('groups media by day and stop in timeline order and isolates albums per tri
   await expect(page.getByTestId('place-screen')).toBeVisible();
   await expect(page.getByTestId('place-screen')).toContainText('Fushimi Inari');
 });
+
+test('curates highlights per stop, filters to highlights, and persists reordered story without altering itinerary', async ({
+  page,
+}) => {
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Rome',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-12',
+        destinations: ['Rome'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      {
+        id: 'rome-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '09:00',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+      {
+        id: 'rome-vatican',
+        tripId: 'trip-rome',
+        title: 'Vatican Museums',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-12',
+        startTime: '11:00',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+    ],
+    media: [
+      {
+        id: 'm-col-1',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:10:00Z',
+        caption: 'Morning arches',
+        sortOrder: 0,
+      },
+      {
+        id: 'm-col-2',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:20:00Z',
+        caption: 'Arena floor',
+        sortOrder: 1,
+      },
+      {
+        id: 'm-vat-1',
+        placePinId: 'rome-vatican',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-12T11:15:00Z',
+        caption: 'Spiral staircase',
+        sortOrder: 0,
+      },
+    ],
+  });
+
+  // 1. Mark m-col-1 as a highlight directly on the Colosseum stop page.
+  await page.goto('/place/rome-colosseum');
+  await expect(page.getByTestId('place-screen')).toBeVisible();
+  const colHighlightBtn = page.getByTestId('media-highlight-toggle-0');
+  await expect(colHighlightBtn).toHaveAttribute('aria-label', 'Mark as highlight');
+  await colHighlightBtn.click();
+  await expect(colHighlightBtn).toHaveAttribute('aria-label', 'Remove from highlights');
+
+  // 2. Open Album -> Highlights shows only the 1 highlight, All shows all 3.
+  await page.goto('/album');
+  const album = page.getByTestId('album-screen');
+  await expect(album.getByTestId('album-filter-all')).toContainText('All (3)');
+  await expect(album.getByTestId('album-filter-highlights')).toContainText('Highlights (1)');
+
+  // Also mark Vatican's photo from the Album All view.
+  await album.getByTestId('album-media-highlight-rome-vatican-0').click();
+  await expect(album.getByTestId('album-filter-highlights')).toContainText('Highlights (2)');
+
+  // Switch to Highlights mode: only the 2 highlighted items appear (m-col-2 is excluded).
+  await album.getByTestId('album-filter-highlights').click();
+  await expect(album.getByTestId('album-story-list')).toBeVisible();
+  await expect(album.getByTestId('album-story-card-0')).toBeVisible();
+  await expect(album.getByTestId('album-story-card-1')).toBeVisible();
+  await expect(album.getByTestId('album-story-card-2')).toHaveCount(0);
+
+  await expect(album.getByTestId('album-story-place-0')).toContainText('Day 1 · Colosseum');
+  await expect(album.getByTestId('album-story-caption-0')).toHaveText('Morning arches');
+  await expect(album.getByTestId('album-story-place-1')).toContainText('Day 3 · Vatican Museums');
+  await expect(album.getByTestId('album-story-caption-1')).toHaveText('Spiral staircase');
+
+  // 3. Reorder the story sequence: move Day 3 Vatican earlier before Day 1 Colosseum.
+  await album.getByTestId('album-story-move-earlier-1').click();
+  await expect(album.getByTestId('album-story-place-0')).toContainText('Day 3 · Vatican Museums');
+  await expect(album.getByTestId('album-story-caption-0')).toHaveText('Spiral staircase');
+  await expect(album.getByTestId('album-story-place-1')).toContainText('Day 1 · Colosseum');
+  await expect(album.getByTestId('album-story-caption-1')).toHaveText('Morning arches');
+
+  // 4. Reload and verify the curated story sequence persists.
+  await page.reload();
+  await expect(page.getByTestId('album-screen')).toBeVisible();
+  await page.getByTestId('album-filter-highlights').click();
+  await expect(page.getByTestId('album-story-place-0')).toContainText('Day 3 · Vatican Museums');
+  await expect(page.getByTestId('album-story-place-1')).toContainText('Day 1 · Colosseum');
+
+  // Opening the viewer from Highlights uses story order and supports highlight curation.
+  await page.getByTestId('album-story-media-0').click();
+  const viewer = page.getByTestId('media-viewer');
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId('media-viewer-counter')).toHaveText('1 / 2');
+  await expect(viewer.getByTestId('media-viewer-caption')).toHaveValue('Spiral staircase');
+  await expect(viewer.getByTestId('media-viewer-highlight')).toHaveAttribute(
+    'aria-label',
+    'Remove from highlights',
+  );
+  await viewer.getByTestId('media-viewer-close').click();
+  await expect(viewer).toHaveCount(0);
+
+  // 5. All view and Timeline itinerary order remain untouched (Day 1 before Day 3).
+  await page.getByTestId('album-filter-all').click();
+  await expect(page.locator('[data-testid^="album-day-header-"]')).toHaveCount(2);
+  const daySections = await page.locator('[data-testid^="album-day-header-"]').allTextContents();
+  expect(daySections[0]).toContain('Day 1');
+  expect(daySections[1]).toContain('Day 3');
+
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await expect(page.getByTestId('timeline-place-title')).toHaveText([
+    'Colosseum',
+    'Vatican Museums',
+  ]);
+});
