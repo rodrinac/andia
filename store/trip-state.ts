@@ -39,6 +39,8 @@ export type TripAction =
   | { type: 'UPDATE_MEDIA'; media: MediaItem }
   | { type: 'REMOVE_MEDIA'; id: string }
   | { type: 'REORDER_MEDIA'; placePinId: string; orderedIds: string[] }
+  | { type: 'TOGGLE_MEDIA_HIGHLIGHT'; id: string }
+  | { type: 'REORDER_STORY'; tripId: string; orderedIds: string[] }
   | { type: 'LOAD_DATA'; state: TripState };
 
 export const initialState: TripState = {
@@ -72,6 +74,83 @@ export function canAddMediaToPlace(media: readonly MediaItem[], placePinId: stri
 function renumberItems(items: readonly MediaItem[]): MediaItem[] {
   return items.map((item, index) =>
     item.sortOrder === index ? item : { ...item, sortOrder: index },
+  );
+}
+
+function orderItemsByIds(items: readonly MediaItem[], orderedIds: readonly string[]): MediaItem[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const ordered: MediaItem[] = [];
+  const seen = new Set<string>();
+
+  for (const id of orderedIds) {
+    const item = byId.get(id);
+    if (item && !seen.has(id)) {
+      ordered.push(item);
+      seen.add(id);
+    }
+  }
+  for (const item of items) {
+    if (!seen.has(item.id)) {
+      ordered.push(item);
+    }
+  }
+  return ordered;
+}
+
+function withoutHighlight(item: MediaItem): MediaItem {
+  if (!item.isHighlight && item.storyOrder === undefined) return item;
+  const { isHighlight: _highlight, storyOrder: _storyOrder, ...rest } = item;
+  return rest;
+}
+
+function getTripPlaceIds(places: readonly PlacePin[], tripId: string): Set<string> {
+  const ids = new Set<string>();
+  for (const place of places) {
+    if (place.tripId === tripId) ids.add(place.id);
+  }
+  return ids;
+}
+
+/** Returns highlighted media for a trip in persisted story order (`storyOrder` ascending). */
+export function getTripHighlightMedia(
+  media: readonly MediaItem[],
+  places: readonly PlacePin[],
+  tripId: string,
+): MediaItem[] {
+  const placeIds = getTripPlaceIds(places, tripId);
+  return media
+    .filter((item) => item.isHighlight === true && placeIds.has(item.placePinId))
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const orderA = a.item.storyOrder ?? Number.MAX_SAFE_INTEGER;
+      const orderB = b.item.storyOrder ?? Number.MAX_SAFE_INTEGER;
+      return orderA - orderB || a.item.sortOrder - b.item.sortOrder || a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
+
+function applyStoryOrder(media: readonly MediaItem[], orderedIds: readonly string[]): MediaItem[] {
+  const orderById = new Map<string, number>();
+  orderedIds.forEach((id, index) => orderById.set(id, index));
+
+  return media.map((item) => {
+    const nextOrder = orderById.get(item.id);
+    if (nextOrder === undefined) return item;
+    if (item.isHighlight === true && item.storyOrder === nextOrder) return item;
+    return { ...item, isHighlight: true, storyOrder: nextOrder };
+  });
+}
+
+function compactTripStory(
+  media: readonly MediaItem[],
+  places: readonly PlacePin[],
+  tripId: string,
+): MediaItem[] {
+  const highlights = getTripHighlightMedia(media, places, tripId);
+  if (highlights.length === 0) return [...media];
+  return applyStoryOrder(
+    media,
+    highlights.map((item) => item.id),
   );
 }
 
@@ -136,10 +215,17 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
     case 'MOVE_PLACE':
       return { ...state, places: moveStop(state.places, action.id, action.direction) };
     case 'DELETE_PLACE': {
+      const removedPlace = state.places.find((p) => p.id === action.id);
       const places = state.places.filter((p) => p.id !== action.id);
-      const media = state.media.filter((item) => item.placePinId !== action.id);
+      const removedHighlight = state.media.some(
+        (item) => item.placePinId === action.id && item.isHighlight === true,
+      );
+      let media = state.media.filter((item) => item.placePinId !== action.id);
       if (places.length === state.places.length && media.length === state.media.length) {
         return state;
+      }
+      if (removedHighlight && removedPlace) {
+        media = compactTripStory(media, places, removedPlace.tripId);
       }
       return {
         ...state,
@@ -171,28 +257,52 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
       if (!current) return state;
 
       if (next.placePinId === current.placePinId) {
-        const updated: MediaItem = { ...next, sortOrder: current.sortOrder };
+        const sanitized = next.isHighlight
+          ? {
+              ...next,
+              sortOrder: current.sortOrder,
+              isHighlight: true,
+              storyOrder: next.storyOrder ?? current.storyOrder,
+            }
+          : withoutHighlight({ ...next, sortOrder: current.sortOrder });
+        let media = state.media.map((item) => (item.id === next.id ? sanitized : item));
+        if (Boolean(next.isHighlight) !== Boolean(current.isHighlight)) {
+          const place = state.places.find((p) => p.id === current.placePinId);
+          if (place) {
+            media = compactTripStory(media, state.places, place.tripId);
+          }
+        }
         return {
           ...state,
-          media: state.media.map((item) => (item.id === next.id ? updated : item)),
+          media,
         };
       }
 
       // Moving media to another stop still requires that stop to exist and stay under the cap.
-      if (!state.places.some((place) => place.id === next.placePinId)) return state;
+      const targetPlace = state.places.find((place) => place.id === next.placePinId);
+      if (!targetPlace) return state;
       const targetMedia = getMediaForPlace(state.media, next.placePinId);
       if (targetMedia.length >= MAX_MEDIA_PER_PLACE) return state;
 
       const remainingSource = renumberItems(
         getMediaForPlace(state.media, current.placePinId).filter((item) => item.id !== next.id),
       );
-      const nextTarget = renumberItems([...targetMedia, next]);
+      const sanitizedMoved = next.isHighlight ? next : withoutHighlight(next);
+      const nextTarget = renumberItems([...targetMedia, sanitizedMoved]);
       const others = state.media.filter(
         (item) => item.placePinId !== current.placePinId && item.placePinId !== next.placePinId,
       );
+      let media = [...others, ...remainingSource, ...nextTarget];
+      if (current.isHighlight || sanitizedMoved.isHighlight) {
+        const sourcePlace = state.places.find((place) => place.id === current.placePinId);
+        if (sourcePlace) media = compactTripStory(media, state.places, sourcePlace.tripId);
+        if (!sourcePlace || sourcePlace.tripId !== targetPlace.tripId) {
+          media = compactTripStory(media, state.places, targetPlace.tripId);
+        }
+      }
       return {
         ...state,
-        media: [...others, ...remainingSource, ...nextTarget],
+        media,
       };
     }
     case 'REMOVE_MEDIA': {
@@ -203,32 +313,23 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
       const remainingForPlace = renumberItems(
         getMediaForPlace(state.media, target.placePinId).filter((item) => item.id !== action.id),
       );
+      let media = [...others, ...remainingForPlace];
+      if (target.isHighlight) {
+        const place = state.places.find((p) => p.id === target.placePinId);
+        if (place) {
+          media = compactTripStory(media, state.places, place.tripId);
+        }
+      }
       return {
         ...state,
-        media: [...others, ...remainingForPlace],
+        media,
       };
     }
     case 'REORDER_MEDIA': {
       const placeMedia = getMediaForPlace(state.media, action.placePinId);
       if (placeMedia.length <= 1) return state;
 
-      const byId = new Map(placeMedia.map((item) => [item.id, item]));
-      const ordered: MediaItem[] = [];
-      const seen = new Set<string>();
-
-      for (const id of action.orderedIds) {
-        const item = byId.get(id);
-        if (item && !seen.has(id)) {
-          ordered.push(item);
-          seen.add(id);
-        }
-      }
-      for (const item of placeMedia) {
-        if (!seen.has(item.id)) {
-          ordered.push(item);
-        }
-      }
-
+      const ordered = orderItemsByIds(placeMedia, action.orderedIds);
       const unchanged = ordered.every(
         (item, index) => item.id === placeMedia[index].id && item.sortOrder === index,
       );
@@ -238,6 +339,50 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
       return {
         ...state,
         media: [...others, ...renumberItems(ordered)],
+      };
+    }
+    case 'TOGGLE_MEDIA_HIGHLIGHT': {
+      const target = state.media.find((item) => item.id === action.id);
+      if (!target) return state;
+      const place = state.places.find((p) => p.id === target.placePinId);
+      if (!place) return state;
+
+      const currentHighlights = getTripHighlightMedia(state.media, state.places, place.tripId);
+      if (target.isHighlight) {
+        const remainingIds = currentHighlights
+          .filter((item) => item.id !== target.id)
+          .map((item) => item.id);
+        const mediaWithoutTarget = state.media.map((item) =>
+          item.id === target.id ? withoutHighlight(item) : item,
+        );
+        return {
+          ...state,
+          media: applyStoryOrder(mediaWithoutTarget, remainingIds),
+        };
+      }
+
+      const nextIds = [...currentHighlights.map((item) => item.id), target.id];
+      return {
+        ...state,
+        media: applyStoryOrder(state.media, nextIds),
+      };
+    }
+    case 'REORDER_STORY': {
+      const currentHighlights = getTripHighlightMedia(state.media, state.places, action.tripId);
+      if (currentHighlights.length <= 1) return state;
+
+      const ordered = orderItemsByIds(currentHighlights, action.orderedIds);
+      const unchanged = ordered.every(
+        (item, index) => item.id === currentHighlights[index].id && item.storyOrder === index,
+      );
+      if (unchanged) return state;
+
+      return {
+        ...state,
+        media: applyStoryOrder(
+          state.media,
+          ordered.map((item) => item.id),
+        ),
       };
     }
     case 'LOAD_DATA':
@@ -283,7 +428,12 @@ function isMediaItem(value: unknown): value is MediaItem {
     typeof item.createdAt === 'string' &&
     (item.caption === undefined || typeof item.caption === 'string') &&
     typeof item.sortOrder === 'number' &&
-    Number.isFinite(item.sortOrder)
+    Number.isFinite(item.sortOrder) &&
+    (item.isHighlight === undefined || typeof item.isHighlight === 'boolean') &&
+    (item.storyOrder === undefined ||
+      (typeof item.storyOrder === 'number' &&
+        Number.isFinite(item.storyOrder) &&
+        item.storyOrder >= 0))
   );
 }
 
@@ -296,9 +446,10 @@ function normalizeMedia(rawMedia: unknown): MediaItem[] {
   for (const entry of rawMedia) {
     if (!isMediaItem(entry) || seenIds.has(entry.id)) continue;
     seenIds.add(entry.id);
-    const list = byPlace.get(entry.placePinId);
-    if (list) list.push(entry);
-    else byPlace.set(entry.placePinId, [entry]);
+    const sanitized = entry.isHighlight ? entry : withoutHighlight(entry);
+    const list = byPlace.get(sanitized.placePinId);
+    if (list) list.push(sanitized);
+    else byPlace.set(sanitized.placePinId, [sanitized]);
   }
 
   const normalized: MediaItem[] = [];

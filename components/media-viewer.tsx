@@ -17,6 +17,8 @@ interface MediaViewerProps {
   onUpdateCaption: (item: MediaItem, caption: string | undefined) => void;
   onMove: (id: string, step: -1 | 1) => void;
   onRemove: (id: string) => void;
+  onToggleHighlight?: (id: string) => void;
+  moveContext?: 'stop' | 'story';
 }
 
 export function MediaViewer({
@@ -28,6 +30,8 @@ export function MediaViewer({
   onUpdateCaption,
   onMove,
   onRemove,
+  onToggleHighlight,
+  moveContext = 'stop',
 }: MediaViewerProps) {
   const index = Math.max(
     0,
@@ -52,6 +56,20 @@ export function MediaViewer({
   function saveCaption() {
     if (!captionChanged) return;
     onUpdateCaption(item, normalizeCaption(captionDraft));
+  }
+
+  function handleToggleHighlight() {
+    if (!onToggleHighlight) return;
+    const removingFromStory = moveContext === 'story' && Boolean(item.isHighlight);
+    const neighbour = removingFromStory ? (media[index + 1] ?? media[index - 1]) : undefined;
+    onToggleHighlight(item.id);
+    if (removingFromStory) {
+      if (neighbour) {
+        onChangeActive(neighbour.id);
+      } else {
+        onClose();
+      }
+    }
   }
 
   function handleRemove() {
@@ -94,16 +112,37 @@ export function MediaViewer({
           <Text testID="media-viewer-counter" style={styles.counter}>
             {index + 1} / {media.length}
           </Text>
-          <Pressable
-            testID="media-viewer-remove"
-            accessibilityRole="button"
-            accessibilityLabel="Remove this photo or video"
-            onPress={handleRemove}
-            hitSlop={8}
-            style={styles.iconButton}
-          >
-            <MaterialIcons name="delete-outline" size={24} color={Latte.white} />
-          </Pressable>
+          <View style={styles.topBarActions}>
+            {onToggleHighlight ? (
+              <Pressable
+                testID="media-viewer-highlight"
+                accessibilityRole="button"
+                accessibilityLabel={
+                  item.isHighlight ? 'Remove from highlights' : 'Mark as highlight'
+                }
+                accessibilityState={{ selected: Boolean(item.isHighlight) }}
+                onPress={handleToggleHighlight}
+                hitSlop={8}
+                style={styles.iconButton}
+              >
+                <MaterialIcons
+                  name={item.isHighlight ? 'star' : 'star-border'}
+                  size={24}
+                  color={item.isHighlight ? Latte.yellow : Latte.white}
+                />
+              </Pressable>
+            ) : null}
+            <Pressable
+              testID="media-viewer-remove"
+              accessibilityRole="button"
+              accessibilityLabel="Remove this photo or video"
+              onPress={handleRemove}
+              hitSlop={8}
+              style={styles.iconButton}
+            >
+              <MaterialIcons name="delete-outline" size={24} color={Latte.white} />
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.stage}>
@@ -154,7 +193,9 @@ export function MediaViewer({
             <Pressable
               testID="media-viewer-move-left"
               accessibilityRole="button"
-              accessibilityLabel="Move earlier in the stop"
+              accessibilityLabel={
+                moveContext === 'story' ? 'Move earlier in story' : 'Move earlier in the stop'
+              }
               accessibilityState={{ disabled: isFirst }}
               disabled={isFirst}
               onPress={() => onMove(item.id, -1)}
@@ -166,7 +207,9 @@ export function MediaViewer({
             <Pressable
               testID="media-viewer-move-right"
               accessibilityRole="button"
-              accessibilityLabel="Move later in the stop"
+              accessibilityLabel={
+                moveContext === 'story' ? 'Move later in story' : 'Move later in the stop'
+              }
               accessibilityState={{ disabled: isLast }}
               disabled={isLast}
               onPress={() => onMove(item.id, 1)}
@@ -220,6 +263,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 52,
     paddingBottom: 12,
+  },
+  topBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   iconButton: {
     padding: 6,

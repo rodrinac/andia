@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 
 import type { MediaItem, PlacePin, Trip } from '@/types/trip';
 
-import { buildTripAlbum, formatAlbumDayDate } from './album.ts';
+import { buildTripAlbum, buildTripHighlights, formatAlbumDayDate } from './album.ts';
 
 function makeTrip(overrides: Partial<Trip> = {}): Trip {
   return {
@@ -158,5 +158,66 @@ describe('buildTripAlbum', () => {
       kyotoAlbum.days[0]?.places.map((p) => p.place.id),
       ['kyoto-stop'],
     );
+  });
+});
+
+describe('buildTripHighlights', () => {
+  it('returns only highlighted media ordered by storyOrder then timeline fallback, isolated per trip', () => {
+    const rome = makeTrip({ id: 'trip-rome', startDate: '2027-04-10', endDate: '2027-04-12' });
+    const kyoto = makeTrip({ id: 'trip-kyoto', startDate: '2027-05-01', endDate: '2027-05-01' });
+
+    const places = [
+      makePlace({ id: 'r-day1', tripId: 'trip-rome', date: '2027-04-10', startTime: '09:00' }),
+      makePlace({ id: 'r-day3', tripId: 'trip-rome', date: '2027-04-12', startTime: '11:00' }),
+      makePlace({ id: 'k-day1', tripId: 'trip-kyoto', date: '2027-05-01', startTime: '08:00' }),
+    ];
+
+    const media = [
+      makeMedia({
+        id: 'r-1',
+        placePinId: 'r-day1',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 1,
+      }),
+      makeMedia({ id: 'r-2', placePinId: 'r-day1', sortOrder: 1 }), // not highlighted
+      makeMedia({
+        id: 'r-3',
+        placePinId: 'r-day3',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 0,
+      }),
+      makeMedia({ id: 'r-4', placePinId: 'r-day1', sortOrder: 2, isHighlight: true }), // no storyOrder yet -> after explicit
+      makeMedia({
+        id: 'k-1',
+        placePinId: 'k-day1',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 0,
+      }),
+    ];
+
+    const romeHighlights = buildTripHighlights(rome, places, media);
+    assert.deepEqual(
+      romeHighlights.map((entry) => ({
+        id: entry.media.id,
+        placeId: entry.place.id,
+        dayNumber: entry.dayNumber,
+      })),
+      [
+        { id: 'r-3', placeId: 'r-day3', dayNumber: 3 },
+        { id: 'r-1', placeId: 'r-day1', dayNumber: 1 },
+        { id: 'r-4', placeId: 'r-day1', dayNumber: 1 },
+      ],
+    );
+
+    const kyotoHighlights = buildTripHighlights(kyoto, places, media);
+    assert.deepEqual(
+      kyotoHighlights.map((entry) => entry.media.id),
+      ['k-1'],
+    );
+
+    assert.deepEqual(buildTripHighlights(undefined, places, media), []);
   });
 });
