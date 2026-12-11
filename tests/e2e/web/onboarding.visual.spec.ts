@@ -40,10 +40,33 @@ async function waitForOnboardingFonts(page: Page) {
 
 for (const viewport of viewports) {
   test(`onboarding layout at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    const externalFontRequests: string[] = [];
+    const localFontResponses: { url: string; status: number }[] = [];
+
+    page.on('request', (request) => {
+      const url = request.url();
+      if (url.includes('fonts.googleapis.com') || url.includes('fonts.gstatic.com')) {
+        externalFontRequests.push(url);
+      }
+    });
+
+    page.on('response', (response) => {
+      const url = response.url();
+      if (new URL(url).pathname.startsWith('/fonts/')) {
+        localFontResponses.push({ url, status: response.status() });
+      }
+    });
+
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     await expect(page.getByText('Where do You Wanna Go?').first()).toBeVisible();
     await waitForOnboardingFonts(page);
+
+    expect(externalFontRequests).toEqual([]);
+    expect(localFontResponses.length).toBeGreaterThan(0);
+    for (const fontResponse of localFontResponses) {
+      expect(fontResponse.status, `local font status for ${fontResponse.url}`).toBe(200);
+    }
 
     const wordmarkBox = await boxOf(page.getByTestId('andia-wordmark'), 'wordmark');
     const cardBox = await boxOf(page.getByTestId('onboarding-card'), 'onboarding card');
