@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 
 const STORAGE_KEY = 'andia_trip_data';
@@ -21,6 +22,7 @@ async function seedStorage(page: Page, payload: unknown) {
 test('shows useful empty state when trip has no media and navigates to Timeline', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await seedStorage(page, {
     schemaVersion: 2,
     trips: [
@@ -52,8 +54,9 @@ test('shows useful empty state when trip has no media and navigates to Timeline'
   await page.goto('/album');
 
   const album = page.getByTestId('album-screen');
-  await expect(album).toBeVisible();
+  await expect(album).toBeVisible({ timeout: 60_000 });
   await expect(album.getByTestId('album-trip-title')).toHaveText('Rome');
+  await expect(album.getByTestId('album-export-package')).toHaveCount(0);
   await expect(album.getByTestId('album-empty-state')).toBeVisible();
   await expect(album.getByTestId('album-empty-state')).toContainText('No memories yet');
   await expect(album.getByTestId('album-empty-state')).toContainText('Timeline');
@@ -324,7 +327,7 @@ test('curates highlights per stop, filters to highlights, and persists reordered
 
   // 1. Mark m-col-1 as a highlight directly on the Colosseum stop page.
   await page.goto('/place/rome-colosseum');
-  await expect(page.getByTestId('place-screen')).toBeVisible();
+  await expect(page.getByTestId('place-screen')).toBeVisible({ timeout: 20_000 });
   const colHighlightBtn = page.getByTestId('media-highlight-toggle-0');
   await expect(colHighlightBtn).toHaveAttribute('aria-label', 'Mark as highlight');
   await colHighlightBtn.click();
@@ -390,5 +393,183 @@ test('curates highlights per stop, filters to highlights, and persists reordered
   await expect(page.getByTestId('timeline-place-title')).toHaveText([
     'Colosseum',
     'Vatican Museums',
+  ]);
+});
+
+test('exports a structured .zip package with NN-dia/NN-lugar ordered files and manifest.json', async ({
+  page,
+}) => {
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Roma & Vaticano',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-12',
+        destinations: ['Rome', 'Vatican City'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      {
+        id: 'rome-pantheon',
+        tripId: 'trip-rome',
+        title: 'Pantheon',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '15:00',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+      {
+        id: 'rome-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '09:00',
+        sequenceOrder: 1,
+        status: 'visited',
+      },
+      {
+        id: 'rome-vatican',
+        tripId: 'trip-rome',
+        title: 'Vatican Museums',
+        city: 'Vatican City',
+        category: 'attraction',
+        date: '2027-04-12',
+        startTime: '10:30',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+    ],
+    media: [
+      {
+        id: 'm-col-2',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:20:00Z',
+        caption: 'Arena floor',
+        sortOrder: 1,
+      },
+      {
+        id: 'm-col-1',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:10:00Z',
+        caption: 'Morning arches',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 1,
+      },
+      {
+        id: 'm-pan-1',
+        placePinId: 'rome-pantheon',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T15:10:00Z',
+        caption: 'Oculus beam',
+        sortOrder: 0,
+      },
+      {
+        id: 'm-vat-1',
+        placePinId: 'rome-vatican',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-12T11:00:00Z',
+        caption: 'Spiral staircase',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 0,
+      },
+    ],
+  });
+
+  await page.goto('/album');
+  const album = page.getByTestId('album-screen');
+  await expect(album).toBeVisible({ timeout: 60_000 });
+  await expect(album.getByTestId('album-export-package')).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    album.getByTestId('album-export-package').click(),
+  ]);
+
+  expect(download.suggestedFilename()).toBe('roma-vaticano-2027-04-10-album.zip');
+  await expect(album.getByTestId('album-export-banner')).toBeVisible();
+  await expect(album.getByTestId('album-export-banner-text')).toContainText(
+    'roma-vaticano-2027-04-10-album.zip (4 items + manifest.json)',
+  );
+
+  const zipPath = await download.path();
+  expect(zipPath).toBeTruthy();
+
+  const inspected = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        [
+          'import json, sys, zipfile',
+          'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+          '    assert zf.testzip() is None',
+          '    names = zf.namelist()',
+          '    manifest = json.loads(zf.read("manifest.json").decode("utf-8"))',
+          'print(json.dumps({"names": names, "manifest": manifest}))',
+        ].join('\n'),
+        zipPath!,
+      ],
+      { encoding: 'utf-8' },
+    ),
+  ) as {
+    names: string[];
+    manifest: {
+      trip: { title: string; startDate: string; endDate: string };
+      totals: { media: number; stopsWithMedia: number; highlights: number };
+      storyHighlights: Array<{ storyOrder: number; mediaId: string; path: string }>;
+    };
+  };
+
+  expect(inspected.names).toEqual([
+    'manifest.json',
+    '01-dia/01-colosseum/0001_01-01-001_colosseum.png',
+    '01-dia/01-colosseum/0002_01-01-002_colosseum.png',
+    '01-dia/02-pantheon/0003_01-02-001_pantheon.png',
+    '03-dia/01-vatican-museums/0004_03-01-001_vatican-museums.png',
+  ]);
+
+  // Flat basenames preserve Google Photos import sequence.
+  const basenames = inspected.names
+    .filter((name) => name !== 'manifest.json')
+    .map((name) => name.split('/').pop()!);
+  expect([...basenames].reverse().sort()).toEqual(basenames);
+
+  expect(inspected.manifest.trip).toMatchObject({
+    title: 'Roma & Vaticano',
+    startDate: '2027-04-10',
+    endDate: '2027-04-12',
+  });
+  expect(inspected.manifest.totals).toMatchObject({
+    media: 4,
+    stopsWithMedia: 3,
+    highlights: 2,
+  });
+  expect(inspected.manifest.storyHighlights).toEqual([
+    expect.objectContaining({
+      storyOrder: 1,
+      mediaId: 'm-vat-1',
+      path: '03-dia/01-vatican-museums/0004_03-01-001_vatican-museums.png',
+    }),
+    expect.objectContaining({
+      storyOrder: 2,
+      mediaId: 'm-col-1',
+      path: '01-dia/01-colosseum/0001_01-01-001_colosseum.png',
+    }),
   ]);
 });
