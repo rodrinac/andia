@@ -9,6 +9,7 @@ import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
 import { buildTripAlbum, buildTripHighlights, formatAlbumDayDate } from '@/utils/album';
+import { exportAndShareTripPackage } from '@/utils/export-share';
 import { moveMediaId } from '@/utils/media-gallery';
 
 function chunkRows<T>(items: readonly T[], size: number): T[][] {
@@ -69,6 +70,11 @@ export default function AlbumScreen() {
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'highlights'>('all');
   const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportBanner, setExportBanner] = useState<{
+    tone: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
 
   const activeTrip = useMemo(
     () => state.trips.find((trip) => trip.id === state.activeTripId),
@@ -124,6 +130,41 @@ export default function AlbumScreen() {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId: nextTripId });
     setShowTripSwitcher(false);
     setViewerTarget(null);
+    setExportBanner(null);
+  }
+
+  async function handleExportPackage() {
+    if (!activeTrip || exporting || album.totalMedia === 0) return;
+    setExporting(true);
+    setExportBanner(null);
+    try {
+      const result = await exportAndShareTripPackage({
+        trip: activeTrip,
+        places: state.places,
+        media: state.media,
+      });
+      if (result.missingMediaCount > 0) {
+        setExportBanner({
+          tone: 'warning',
+          message: `Exported ${result.zipFileName} (${result.exportedMediaCount} ${
+            result.exportedMediaCount === 1 ? 'item' : 'items'
+          }; ${result.missingMediaCount} missing recorded in manifest.json).`,
+        });
+      } else {
+        setExportBanner({
+          tone: 'success',
+          message: `Exported ${result.zipFileName} (${result.exportedMediaCount} ${
+            result.exportedMediaCount === 1 ? 'item' : 'items'
+          } + manifest.json).`,
+        });
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to export this trip package.';
+      setExportBanner({ tone: 'error', message });
+    } finally {
+      setExporting(false);
+    }
   }
 
   function handleToggleHighlight(id: string) {
@@ -183,21 +224,110 @@ export default function AlbumScreen() {
             </View>
           </View>
 
-          <Pressable
-            testID="album-switch-trip"
-            accessibilityRole="button"
-            accessibilityLabel="Switch trip"
-            style={({ pressed }) => [
-              styles.iconCircle,
-              { backgroundColor: showTripSwitcher ? theme.pillHover : theme.pill },
-              pressed && styles.pressed,
-            ]}
-            onPress={() => setShowTripSwitcher((current) => !current)}
-          >
-            <MaterialIcons name="swap-horiz" size={19} color={theme.pillIcon} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {album.totalMedia > 0 ? (
+              <Pressable
+                testID="album-export-package"
+                accessibilityRole="button"
+                accessibilityLabel={
+                  exporting ? 'Exporting album package' : 'Export album package (.zip)'
+                }
+                accessibilityState={{ disabled: exporting, busy: exporting }}
+                disabled={exporting}
+                onPress={handleExportPackage}
+                style={({ pressed }) => [
+                  styles.exportButton,
+                  { backgroundColor: theme.pill },
+                  exporting && styles.exportButtonDisabled,
+                  pressed && !exporting && styles.pressed,
+                ]}
+              >
+                <MaterialIcons
+                  name={exporting ? 'hourglass-top' : 'ios-share'}
+                  size={16}
+                  color={theme.pillIcon}
+                />
+                <Text style={[styles.exportButtonText, { color: theme.pillText }]}>
+                  {exporting ? 'Exporting…' : 'Export'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <Pressable
+              testID="album-switch-trip"
+              accessibilityRole="button"
+              accessibilityLabel="Switch trip"
+              style={({ pressed }) => [
+                styles.iconCircle,
+                { backgroundColor: showTripSwitcher ? theme.pillHover : theme.pill },
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setShowTripSwitcher((current) => !current)}
+            >
+              <MaterialIcons name="swap-horiz" size={19} color={theme.pillIcon} />
+            </Pressable>
+          </View>
         </View>
       </View>
+
+      {exportBanner ? (
+        <View style={styles.exportBannerOuter}>
+          <View
+            testID="album-export-banner"
+            style={[
+              styles.exportBanner,
+              isDesktop && styles.exportBannerDesktop,
+              {
+                backgroundColor:
+                  exportBanner.tone === 'error'
+                    ? `${Latte.red}14`
+                    : exportBanner.tone === 'warning'
+                      ? `${Latte.yellow}18`
+                      : `${Latte.green}16`,
+                borderColor:
+                  exportBanner.tone === 'error'
+                    ? `${Latte.red}40`
+                    : exportBanner.tone === 'warning'
+                      ? `${Latte.yellow}48`
+                      : `${Latte.green}40`,
+              },
+            ]}
+          >
+            <MaterialIcons
+              name={
+                exportBanner.tone === 'error'
+                  ? 'error-outline'
+                  : exportBanner.tone === 'warning'
+                    ? 'warning-amber'
+                    : 'folder-zip'
+              }
+              size={17}
+              color={
+                exportBanner.tone === 'error'
+                  ? Latte.red
+                  : exportBanner.tone === 'warning'
+                    ? Latte.yellow
+                    : Latte.green
+              }
+            />
+            <Text
+              testID="album-export-banner-text"
+              style={[styles.exportBannerText, { color: theme.text }]}
+            >
+              {exportBanner.message}
+            </Text>
+            <Pressable
+              testID="album-export-banner-dismiss"
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss export notice"
+              hitSlop={8}
+              onPress={() => setExportBanner(null)}
+            >
+              <MaterialIcons name="close" size={16} color={theme.muted} />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       {showTripSwitcher ? (
         <View style={styles.switcherOuter}>
@@ -868,6 +998,53 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  exportButton: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    borderRadius: 18,
+  },
+  exportButtonDisabled: {
+    opacity: 0.55,
+  },
+  exportButtonText: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  exportBannerOuter: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  exportBanner: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  exportBannerDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
+  },
+  exportBannerText: {
+    flex: 1,
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
   },
   filterBarOuter: {
     width: '100%',
