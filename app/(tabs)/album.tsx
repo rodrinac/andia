@@ -4,12 +4,21 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { CarouselCollagePreview } from '@/components/carousel-collage-preview';
 import { MediaViewer } from '@/components/media-viewer';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
 import { buildTripAlbum, buildTripHighlights, formatAlbumDayDate } from '@/utils/album';
-import { exportAndShareTripPackage } from '@/utils/export-share';
+import { exportAndShareCarouselGroups, exportAndShareTripPackage } from '@/utils/export-share';
+import {
+  INSTAGRAM_CAROUSEL_LIMIT,
+  moveCarouselItemInStory,
+  suggestInstagramCarouselGroups,
+  type CarouselGroupBy,
+  type CollageLayoutKind,
+  type InstagramCarouselGroup,
+} from '@/utils/instagram-carousel';
 import { moveMediaId } from '@/utils/media-gallery';
 
 function chunkRows<T>(items: readonly T[], size: number): T[][] {
@@ -21,7 +30,21 @@ function chunkRows<T>(items: readonly T[], size: number): T[][] {
 }
 
 type ViewerTarget =
-  { mode: 'all'; placeId: string; mediaId: string } | { mode: 'story'; mediaId: string };
+  | { mode: 'all'; placeId: string; mediaId: string }
+  | { mode: 'story'; mediaId: string }
+  | { mode: 'carousel'; groupId: string; mediaId: string };
+
+interface CollageLayoutOption {
+  kind: CollageLayoutKind;
+  label: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+}
+
+const COLLAGE_LAYOUT_OPTIONS: CollageLayoutOption[] = [
+  { kind: 'editorial', label: 'Collage', icon: 'dashboard' },
+  { kind: 'grid', label: 'Grid', icon: 'grid-view' },
+  { kind: 'carousel', label: 'Carousel', icon: 'view-carousel' },
+];
 
 function MediaThumb({
   item,
@@ -68,9 +91,12 @@ export default function AlbumScreen() {
   const { state, dispatch } = useTripStore();
 
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
-  const [filterMode, setFilterMode] = useState<'all' | 'highlights'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'highlights' | 'carousels'>('all');
+  const [carouselGroupBy, setCarouselGroupBy] = useState<CarouselGroupBy>('day');
+  const [collageLayouts, setCollageLayouts] = useState<Record<string, CollageLayoutKind>>({});
   const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportingCarouselId, setExportingCarouselId] = useState<string | null>(null);
   const [exportBanner, setExportBanner] = useState<{
     tone: 'success' | 'warning' | 'error';
     message: string;
@@ -96,13 +122,25 @@ export default function AlbumScreen() {
     [activeTrip, state.places, state.media],
   );
 
+  const carouselGroups = useMemo(
+    () =>
+      suggestInstagramCarouselGroups(activeTrip, state.places, state.media, {
+        groupBy: carouselGroupBy,
+      }),
+    [activeTrip, state.places, state.media, carouselGroupBy],
+  );
+
   const viewerMedia = useMemo(() => {
     if (!viewerTarget) return [];
     if (viewerTarget.mode === 'story') {
       return highlights.map((entry) => entry.media);
     }
+    if (viewerTarget.mode === 'carousel') {
+      const targetGroup = carouselGroups.find((group) => group.id === viewerTarget.groupId);
+      return targetGroup ? targetGroup.items.map((entry) => entry.media) : [];
+    }
     return getMediaForPlace(state.media, viewerTarget.placeId);
-  }, [highlights, state.media, viewerTarget]);
+  }, [carouselGroups, highlights, state.media, viewerTarget]);
 
   if (!activeTrip) {
     return (
@@ -117,24 +155,31 @@ export default function AlbumScreen() {
   const tripId = activeTrip.id;
   const columns = isDesktop ? 4 : 2;
   const storyColumns = isDesktop ? 3 : 2;
+  const isAnyExporting = exporting || exportingCarouselId !== null;
+  const carouselWord = carouselGroups.length === 1 ? 'carousel' : 'carousels';
   const subtitleText =
     album.totalMedia === 0
       ? `${activeTrip.destinations.join(' · ')} · No memories yet`
       : filterMode === 'highlights'
         ? `${highlights.length} ${highlights.length === 1 ? 'highlight' : 'highlights'} · Story order`
-        : `${album.totalMedia} ${album.totalMedia === 1 ? 'memory' : 'memories'} · ${
-            album.totalPlacesWithMedia
-          } ${album.totalPlacesWithMedia === 1 ? 'stop' : 'stops'}`;
+        : filterMode === 'carousels'
+          ? carouselGroups.length === 0
+            ? 'No highlight carousels yet'
+            : `${carouselGroups.length} ${carouselWord} · Max ${INSTAGRAM_CAROUSEL_LIMIT} slides`
+          : `${album.totalMedia} ${album.totalMedia === 1 ? 'memory' : 'memories'} · ${
+              album.totalPlacesWithMedia
+            } ${album.totalPlacesWithMedia === 1 ? 'stop' : 'stops'}`;
 
   function handleSelectTrip(nextTripId: string) {
     dispatch({ type: 'SET_ACTIVE_TRIP', tripId: nextTripId });
     setShowTripSwitcher(false);
     setViewerTarget(null);
+    setCollageLayouts({});
     setExportBanner(null);
   }
 
   async function handleExportPackage() {
-    if (!activeTrip || exporting || album.totalMedia === 0) return;
+    if (!activeTrip || isAnyExporting || album.totalMedia === 0) return;
     setExporting(true);
     setExportBanner(null);
     try {
@@ -167,6 +212,80 @@ export default function AlbumScreen() {
     }
   }
 
+  async function handleExportCarouselGroup(group: InstagramCarouselGroup) {
+    if (!activeTrip || isAnyExporting || group.items.length === 0) return;
+    setExportingCarouselId(group.id);
+    setExportBanner(null);
+    try {
+      const result = await exportAndShareCarouselGroups({
+        trip: activeTrip,
+        groups: [group],
+        groupBy: carouselGroupBy,
+        scope: 'single',
+        layoutOverrides: collageLayouts,
+      });
+      const slideWord = result.exportedMediaCount === 1 ? 'slide' : 'slides';
+      const countText = `${result.exportedMediaCount} ${slideWord} in ${group.folderName}/`;
+      const tail =
+        result.missingMediaCount > 0
+          ? `; ${result.missingMediaCount} missing in manifest.json`
+          : ' + manifest.json';
+      setExportBanner({
+        tone: result.missingMediaCount > 0 ? 'warning' : 'success',
+        message: `Exported ${result.zipFileName} (${countText}${tail}).`,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to export this Instagram carousel.';
+      setExportBanner({ tone: 'error', message });
+    } finally {
+      setExportingCarouselId(null);
+    }
+  }
+
+  async function handleExportAllCarousels() {
+    if (!activeTrip || isAnyExporting || carouselGroups.length === 0) return;
+    setExportingCarouselId('all');
+    setExportBanner(null);
+    try {
+      const result = await exportAndShareCarouselGroups({
+        trip: activeTrip,
+        groups: carouselGroups,
+        groupBy: carouselGroupBy,
+        scope: 'all',
+        layoutOverrides: collageLayouts,
+      });
+      const groupWord = result.exportedGroupCount === 1 ? 'carousel' : 'carousels';
+      const slideWord = result.exportedMediaCount === 1 ? 'slide' : 'slides';
+      const groupSummary = `${result.exportedGroupCount} ${groupWord}`;
+      const slideSummary = `${result.exportedMediaCount} ${slideWord}`;
+      const tail =
+        result.missingMediaCount > 0
+          ? `; ${result.missingMediaCount} missing in manifest.json`
+          : ' + manifest.json';
+      setExportBanner({
+        tone: result.missingMediaCount > 0 ? 'warning' : 'success',
+        message: `Exported ${result.zipFileName} (${groupSummary}, ${slideSummary}${tail}).`,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to export Instagram carousels.';
+      setExportBanner({ tone: 'error', message });
+    } finally {
+      setExportingCarouselId(null);
+    }
+  }
+
+  function handleMoveCarouselItem(group: InstagramCarouselGroup, id: string, step: -1 | 1) {
+    const orderedIds = moveCarouselItemInStory(
+      highlights.map((entry) => entry.media.id),
+      group.items.map((entry) => entry.media.id),
+      id,
+      step,
+    );
+    dispatch({ type: 'REORDER_STORY', tripId, orderedIds });
+  }
+
   function handleToggleHighlight(id: string) {
     dispatch({ type: 'TOGGLE_MEDIA_HIGHLIGHT', id });
   }
@@ -184,6 +303,13 @@ export default function AlbumScreen() {
     if (!viewerTarget) return;
     if (viewerTarget.mode === 'story') {
       handleMoveStoryItem(id, step);
+      return;
+    }
+    if (viewerTarget.mode === 'carousel') {
+      const targetGroup = carouselGroups.find((group) => group.id === viewerTarget.groupId);
+      if (targetGroup) {
+        handleMoveCarouselItem(targetGroup, id, step);
+      }
       return;
     }
     const orderedIds = moveMediaId(
@@ -232,14 +358,14 @@ export default function AlbumScreen() {
                 accessibilityLabel={
                   exporting ? 'Exporting album package' : 'Export album package (.zip)'
                 }
-                accessibilityState={{ disabled: exporting, busy: exporting }}
-                disabled={exporting}
+                accessibilityState={{ disabled: isAnyExporting, busy: exporting }}
+                disabled={isAnyExporting}
                 onPress={handleExportPackage}
                 style={({ pressed }) => [
                   styles.exportButton,
                   { backgroundColor: theme.pill },
-                  exporting && styles.exportButtonDisabled,
-                  pressed && !exporting && styles.pressed,
+                  isAnyExporting && styles.exportButtonDisabled,
+                  pressed && !isAnyExporting && styles.pressed,
                 ]}
               >
                 <MaterialIcons
@@ -435,6 +561,35 @@ export default function AlbumScreen() {
                 Highlights ({highlights.length})
               </Text>
             </Pressable>
+
+            <Pressable
+              testID="album-filter-carousels"
+              accessibilityRole="button"
+              accessibilityLabel={`Instagram carousels (${carouselGroups.length})`}
+              accessibilityState={{ selected: filterMode === 'carousels' }}
+              onPress={() => setFilterMode('carousels')}
+              style={({ pressed }) => [
+                styles.filterPill,
+                {
+                  backgroundColor: filterMode === 'carousels' ? theme.pillActive : theme.pill,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <MaterialIcons
+                name="view-carousel"
+                size={15}
+                color={filterMode === 'carousels' ? theme.pillActiveText : theme.pillIcon}
+              />
+              <Text
+                style={[
+                  styles.filterPillText,
+                  { color: filterMode === 'carousels' ? theme.pillActiveText : theme.pillText },
+                ]}
+              >
+                Carousels ({carouselGroups.length})
+              </Text>
+            </Pressable>
           </View>
         </View>
       ) : null}
@@ -488,6 +643,353 @@ export default function AlbumScreen() {
             </Pressable>
           </View>
         </View>
+      ) : filterMode === 'carousels' ? (
+        carouselGroups.length === 0 ? (
+          <View style={styles.emptyOuter}>
+            <View
+              testID="album-carousels-empty"
+              style={[
+                styles.emptySurface,
+                isDesktop && styles.emptySurfaceDesktop,
+                { backgroundColor: theme.canvasMuted },
+              ]}
+            >
+              <View style={[styles.iconWrap, { backgroundColor: theme.pill }]}>
+                <MaterialIcons
+                  name="view-carousel"
+                  size={28}
+                  color={Latte.mauve}
+                  accessibilityLabel="Instagram carousels icon"
+                />
+              </View>
+              <View style={[styles.emptyCopy, isDesktop && styles.emptyCopyDesktop]}>
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>No carousel sets yet</Text>
+                <Text
+                  style={[
+                    styles.emptyHint,
+                    isDesktop && styles.emptyHintDesktop,
+                    { color: theme.muted },
+                  ]}
+                >
+                  Star your favorite photos or videos to get suggested Instagram carousel groups of
+                  up to {INSTAGRAM_CAROUSEL_LIMIT} items by day or place.
+                </Text>
+              </View>
+              <Pressable
+                testID="album-carousels-browse-all"
+                accessibilityRole="button"
+                accessibilityLabel="Browse all memories"
+                onPress={() => setFilterMode('all')}
+                style={({ pressed }) => [
+                  styles.emptyAction,
+                  { backgroundColor: theme.pillActive },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.emptyActionText, { color: theme.pillActiveText }]}>
+                  Browse all
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <ScrollView
+            testID="album-carousels-list"
+            style={styles.scrollView}
+            contentContainerStyle={[
+              styles.scrollContent,
+              isDesktop && styles.scrollContentDesktop,
+              { paddingBottom: isDesktop ? 40 : 32 },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={[styles.inner, isDesktop && styles.innerDesktop]}>
+              <View testID="album-carousels-toolbar" style={styles.carouselsToolbar}>
+                <View style={styles.carouselGroupByRow}>
+                  <Pressable
+                    testID="album-carousels-group-day"
+                    accessibilityRole="button"
+                    accessibilityLabel="Group carousels by day"
+                    accessibilityState={{ selected: carouselGroupBy === 'day' }}
+                    onPress={() => setCarouselGroupBy('day')}
+                    style={({ pressed }) => [
+                      styles.carouselModeChip,
+                      {
+                        backgroundColor:
+                          carouselGroupBy === 'day' ? theme.pillActive : theme.canvasMuted,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="calendar-today"
+                      size={14}
+                      color={carouselGroupBy === 'day' ? theme.pillActiveText : theme.pillIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.carouselModeChipText,
+                        { color: carouselGroupBy === 'day' ? theme.pillActiveText : theme.text },
+                      ]}
+                    >
+                      By day
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    testID="album-carousels-group-place"
+                    accessibilityRole="button"
+                    accessibilityLabel="Group carousels by place"
+                    accessibilityState={{ selected: carouselGroupBy === 'place' }}
+                    onPress={() => setCarouselGroupBy('place')}
+                    style={({ pressed }) => [
+                      styles.carouselModeChip,
+                      {
+                        backgroundColor:
+                          carouselGroupBy === 'place' ? theme.pillActive : theme.canvasMuted,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="place"
+                      size={14}
+                      color={carouselGroupBy === 'place' ? theme.pillActiveText : theme.pillIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.carouselModeChipText,
+                        { color: carouselGroupBy === 'place' ? theme.pillActiveText : theme.text },
+                      ]}
+                    >
+                      By place
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  testID="album-carousels-export-all"
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    exportingCarouselId === 'all'
+                      ? 'Exporting all Instagram carousels'
+                      : `Export all ${carouselGroups.length} carousels (.zip)`
+                  }
+                  accessibilityState={{
+                    disabled: isAnyExporting,
+                    busy: exportingCarouselId === 'all',
+                  }}
+                  disabled={isAnyExporting}
+                  onPress={handleExportAllCarousels}
+                  style={({ pressed }) => [
+                    styles.carouselExportAllBtn,
+                    { backgroundColor: theme.pill },
+                    isAnyExporting && styles.exportButtonDisabled,
+                    pressed && !isAnyExporting && styles.pressed,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={exportingCarouselId === 'all' ? 'hourglass-top' : 'folder-zip'}
+                    size={15}
+                    color={theme.pillIcon}
+                  />
+                  <Text style={[styles.carouselExportAllText, { color: theme.pillText }]}>
+                    {exportingCarouselId === 'all'
+                      ? 'Exporting…'
+                      : `Export all (${carouselGroups.length})`}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Text style={[styles.carouselsHelperHint, { color: theme.muted }]}>
+                Suggested from highlights · up to {INSTAGRAM_CAROUSEL_LIMIT} slides per set, each
+                exported in its own ordered folder
+              </Text>
+
+              <View style={styles.carouselsCardsList}>
+                {carouselGroups.map((group) => {
+                  const activeLayout = collageLayouts[group.id] ?? group.recommendedLayout;
+                  const isExportingThis = exportingCarouselId === group.id;
+
+                  return (
+                    <View
+                      key={group.id}
+                      testID={`album-carousel-card-${group.id}`}
+                      style={[
+                        styles.carouselCard,
+                        { backgroundColor: theme.card, borderColor: theme.surface },
+                      ]}
+                    >
+                      <View style={styles.carouselCardHeader}>
+                        <View style={styles.carouselCardTitleWrap}>
+                          <View style={styles.carouselTitleRow}>
+                            <View
+                              style={[
+                                styles.carouselIndexPill,
+                                { backgroundColor: theme.subtleAccent },
+                              ]}
+                            >
+                              <Text style={[styles.carouselIndexText, { color: theme.accent }]}>
+                                #{group.groupIndex}
+                              </Text>
+                            </View>
+                            <Text
+                              testID={`album-carousel-title-${group.id}`}
+                              style={[styles.carouselCardTitle, { color: theme.text }]}
+                              numberOfLines={1}
+                            >
+                              {group.title}
+                            </Text>
+                            {group.partLabel ? (
+                              <View
+                                testID={`album-carousel-part-${group.id}`}
+                                style={[
+                                  styles.carouselPartPill,
+                                  { backgroundColor: `${Latte.peach}18` },
+                                ]}
+                              >
+                                <Text style={[styles.carouselPartText, { color: Latte.peach }]}>
+                                  {group.partLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          <Text
+                            testID={`album-carousel-subtitle-${group.id}`}
+                            style={[styles.carouselCardSubtitle, { color: theme.muted }]}
+                            numberOfLines={1}
+                          >
+                            {group.subtitle}
+                          </Text>
+
+                          <Text
+                            testID={`album-carousel-folder-${group.id}`}
+                            style={[styles.carouselFolderLabel, { color: theme.sectionHeader }]}
+                            numberOfLines={1}
+                          >
+                            Folder: {group.folderName}/
+                          </Text>
+                        </View>
+
+                        <View
+                          testID={`album-carousel-count-${group.id}`}
+                          style={[
+                            styles.carouselCountBadge,
+                            { backgroundColor: theme.canvasMuted },
+                          ]}
+                        >
+                          <Text style={[styles.carouselCountText, { color: theme.text }]}>
+                            {group.items.length} / {INSTAGRAM_CAROUSEL_LIMIT}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.layoutSwitcherRow}>
+                        <Text style={[styles.layoutSwitcherLabel, { color: theme.sectionHeader }]}>
+                          Preview layout
+                        </Text>
+                        <View
+                          style={[
+                            styles.layoutSwitcherPills,
+                            { backgroundColor: theme.canvasMuted },
+                          ]}
+                        >
+                          {COLLAGE_LAYOUT_OPTIONS.map((option) => {
+                            const selected = activeLayout === option.kind;
+                            return (
+                              <Pressable
+                                key={option.kind}
+                                testID={`album-carousel-layout-${option.kind}-${group.id}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${option.label} preview for ${group.title}`}
+                                accessibilityState={{ selected }}
+                                onPress={() =>
+                                  setCollageLayouts((current) => ({
+                                    ...current,
+                                    [group.id]: option.kind,
+                                  }))
+                                }
+                                style={({ pressed }) => [
+                                  styles.layoutPill,
+                                  selected && { backgroundColor: theme.card },
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                <MaterialIcons
+                                  name={option.icon}
+                                  size={13}
+                                  color={selected ? theme.accent : theme.muted}
+                                />
+                                <Text
+                                  style={[
+                                    styles.layoutPillText,
+                                    { color: selected ? theme.text : theme.muted },
+                                  ]}
+                                >
+                                  {option.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      <CarouselCollagePreview
+                        group={group}
+                        layout={activeLayout}
+                        onSelectSlide={(mediaId) =>
+                          setViewerTarget({ mode: 'carousel', groupId: group.id, mediaId })
+                        }
+                        onMoveSlide={(mediaId, step) =>
+                          handleMoveCarouselItem(group, mediaId, step)
+                        }
+                      />
+
+                      <View style={styles.carouselCardFooter}>
+                        <Text
+                          style={[styles.carouselCaptionHint, { color: theme.muted }]}
+                          numberOfLines={2}
+                        >
+                          {group.suggestedCaption}
+                        </Text>
+                        <Pressable
+                          testID={`album-carousel-export-${group.id}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isExportingThis
+                              ? `Exporting ${group.title} carousel`
+                              : `Export ${group.title} carousel (.zip)`
+                          }
+                          accessibilityState={{ disabled: isAnyExporting, busy: isExportingThis }}
+                          disabled={isAnyExporting}
+                          onPress={() => handleExportCarouselGroup(group)}
+                          style={({ pressed }) => [
+                            styles.carouselExportBtn,
+                            { backgroundColor: theme.pillActive },
+                            isAnyExporting && styles.exportButtonDisabled,
+                            pressed && !isAnyExporting && styles.pressed,
+                          ]}
+                        >
+                          <MaterialIcons
+                            name={isExportingThis ? 'hourglass-top' : 'ios-share'}
+                            size={15}
+                            color={theme.pillActiveText}
+                          />
+                          <Text
+                            style={[styles.carouselExportBtnText, { color: theme.pillActiveText }]}
+                          >
+                            {isExportingThis ? 'Exporting…' : 'Export carousel'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </ScrollView>
+        )
       ) : filterMode === 'highlights' ? (
         highlights.length === 0 ? (
           <View style={styles.emptyOuter}>
@@ -926,7 +1428,9 @@ export default function AlbumScreen() {
         onMove={handleMoveViewerMedia}
         onRemove={handleRemoveViewerMedia}
         onToggleHighlight={handleToggleHighlight}
-        moveContext={viewerTarget?.mode === 'story' ? 'story' : 'stop'}
+        moveContext={
+          viewerTarget?.mode === 'story' || viewerTarget?.mode === 'carousel' ? 'story' : 'stop'
+        }
       />
     </View>
   );
@@ -1055,6 +1559,7 @@ const styles = StyleSheet.create({
   filterBar: {
     width: '100%',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
@@ -1452,5 +1957,181 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
+  },
+  carouselsToolbar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 2,
+  },
+  carouselGroupByRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  carouselModeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  carouselModeChipText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  carouselExportAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  carouselExportAllText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  carouselsHelperHint: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: -8,
+  },
+  carouselsCardsList: {
+    gap: 16,
+  },
+  carouselCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+  },
+  carouselCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  carouselCardTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  carouselTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  carouselIndexPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  carouselIndexText: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  carouselCardTitle: {
+    flexShrink: 1,
+    fontFamily: Fonts.sans,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  carouselPartPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  carouselPartText: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  carouselCardSubtitle: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  carouselFolderLabel: {
+    fontFamily: Fonts.mono,
+    fontSize: 11,
+  },
+  carouselCountBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  carouselCountText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  layoutSwitcherRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  layoutSwitcherLabel: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  layoutSwitcherPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    padding: 3,
+    borderRadius: 999,
+  },
+  layoutPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  layoutPillText: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  carouselCardFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 2,
+  },
+  carouselCaptionHint: {
+    flex: 1,
+    minWidth: 160,
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  carouselExportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  carouselExportBtnText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

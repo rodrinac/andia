@@ -573,3 +573,310 @@ test('exports a structured .zip package with NN-dia/NN-lugar ordered files and m
     }),
   ]);
 });
+
+test('suggests Instagram carousels up to 10 items from highlights, previews collage layouts, and exports ordered folders', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+
+  const day1Stops = [
+    { id: 'rome-colosseum', title: 'Colosseum', startTime: '09:00', count: 4 },
+    { id: 'rome-forum', title: 'Roman Forum', startTime: '11:30', count: 4 },
+    { id: 'rome-pantheon', title: 'Pantheon', startTime: '15:00', count: 3 },
+  ];
+
+  const day1Media = [];
+  let storyOrder = 0;
+  for (const stop of day1Stops) {
+    for (let idx = 0; idx < stop.count; idx += 1) {
+      day1Media.push({
+        id: `m-${stop.id}-${idx + 1}`,
+        placePinId: stop.id,
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: `2027-04-10T10:${String(storyOrder).padStart(2, '0')}:00Z`,
+        caption: `${stop.title} shot ${idx + 1}`,
+        sortOrder: idx,
+        isHighlight: true,
+        storyOrder,
+      });
+      storyOrder += 1;
+    }
+  }
+
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Roma & Vaticano',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-12',
+        destinations: ['Rome', 'Vatican City'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      {
+        id: 'rome-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '09:00',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+      {
+        id: 'rome-forum',
+        tripId: 'trip-rome',
+        title: 'Roman Forum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '11:30',
+        sequenceOrder: 1,
+        status: 'visited',
+      },
+      {
+        id: 'rome-pantheon',
+        tripId: 'trip-rome',
+        title: 'Pantheon',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        startTime: '15:00',
+        sequenceOrder: 2,
+        status: 'visited',
+      },
+      {
+        id: 'rome-vatican',
+        tripId: 'trip-rome',
+        title: 'Vatican Museums',
+        city: 'Vatican City',
+        category: 'attraction',
+        date: '2027-04-12',
+        startTime: '10:30',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+    ],
+    media: [
+      ...day1Media,
+      // Non-highlighted photo at Pantheon must stay excluded from suggested carousels.
+      {
+        id: 'm-rome-pantheon-non-highlight',
+        placePinId: 'rome-pantheon',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T15:30:00Z',
+        caption: 'Extra non-highlight',
+        sortOrder: 3,
+      },
+      {
+        id: 'm-vat-1',
+        placePinId: 'rome-vatican',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-12T10:40:00Z',
+        caption: 'Spiral staircase',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder,
+      },
+      {
+        id: 'm-vat-2',
+        placePinId: 'rome-vatican',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-12T11:05:00Z',
+        caption: 'Gallery of Maps',
+        sortOrder: 1,
+        isHighlight: true,
+        storyOrder: storyOrder + 1,
+      },
+    ],
+  });
+
+  await page.goto('/album');
+  const album = page.getByTestId('album-screen');
+  await expect(album).toBeVisible({ timeout: 60_000 });
+
+  // Day 1 has 11 highlights -> split into 10 + 1, plus Day 3 (2 highlights) = 3 carousel sets.
+  await expect(album.getByTestId('album-filter-carousels')).toContainText('Carousels (3)');
+  await album.getByTestId('album-filter-carousels').click();
+  await expect(album.getByTestId('album-carousels-list')).toBeVisible();
+
+  await expect(album.getByTestId('album-carousel-count-day-01-p1')).toHaveText('10 / 10');
+  await expect(album.getByTestId('album-carousel-part-day-01-p1')).toHaveText('Part 1 of 2');
+  await expect(album.getByTestId('album-carousel-count-day-01-p2')).toHaveText('1 / 10');
+  await expect(album.getByTestId('album-carousel-part-day-01-p2')).toHaveText('Part 2 of 2');
+  await expect(album.getByTestId('album-carousel-count-day-03-p1')).toHaveText('2 / 10');
+
+  // Preview collage layouts on Day 3 (editorial -> grid -> carousel interactive preview).
+  await expect(album.getByTestId('carousel-preview-editorial-day-03-p1')).toBeVisible();
+  await album.getByTestId('album-carousel-layout-grid-day-03-p1').click();
+  await expect(album.getByTestId('carousel-preview-grid-day-03-p1')).toBeVisible();
+  await album.getByTestId('album-carousel-layout-carousel-day-03-p1').click();
+  await expect(album.getByTestId('carousel-preview-carousel-day-03-p1')).toBeVisible();
+  await expect(album.getByTestId('carousel-stage-counter-day-03-p1')).toHaveText('1 / 2');
+  await album.getByTestId('carousel-stage-next-day-03-p1').click();
+  await expect(album.getByTestId('carousel-stage-counter-day-03-p1')).toHaveText('2 / 2');
+
+  // Export a single carousel set ready to post.
+  const [singleDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    album.getByTestId('album-carousel-export-day-03-p1').click(),
+  ]);
+  expect(singleDownload.suggestedFilename()).toBe('roma-vaticano-03-dia-03-carousel.zip');
+
+  const singleZipPath = await singleDownload.path();
+  expect(singleZipPath).toBeTruthy();
+
+  const inspectedSingle = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        [
+          'import json, sys, zipfile',
+          'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+          '    assert zf.testzip() is None',
+          '    names = zf.namelist()',
+          '    manifest = json.loads(zf.read("manifest.json").decode("utf-8"))',
+          'print(json.dumps({"names": names, "manifest": manifest}))',
+        ].join('\n'),
+        singleZipPath!,
+      ],
+      { encoding: 'utf-8' },
+    ),
+  ) as {
+    names: string[];
+    manifest: {
+      scope: string;
+      groups: Array<{ folder: string; collageLayout: string; itemCount: number }>;
+    };
+  };
+
+  expect(inspectedSingle.names).toEqual([
+    'manifest.json',
+    '03-dia-03/01_vatican-museums.png',
+    '03-dia-03/02_vatican-museums.png',
+  ]);
+  expect(inspectedSingle.manifest.scope).toBe('single');
+  expect(inspectedSingle.manifest.groups[0]).toMatchObject({
+    folder: '03-dia-03',
+    collageLayout: 'carousel',
+    itemCount: 2,
+  });
+
+  // Export all suggested carousel groups, each in its own numbered folder.
+  const [allDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    album.getByTestId('album-carousels-export-all').click(),
+  ]);
+  expect(allDownload.suggestedFilename()).toBe('roma-vaticano-2027-04-10-carousels-day.zip');
+
+  const allZipPath = await allDownload.path();
+  expect(allZipPath).toBeTruthy();
+
+  const inspectedAll = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        [
+          'import json, sys, zipfile',
+          'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+          '    assert zf.testzip() is None',
+          '    names = zf.namelist()',
+          '    manifest = json.loads(zf.read("manifest.json").decode("utf-8"))',
+          'print(json.dumps({"names": names, "manifest": manifest}))',
+        ].join('\n'),
+        allZipPath!,
+      ],
+      { encoding: 'utf-8' },
+    ),
+  ) as {
+    names: string[];
+    manifest: {
+      kind: string;
+      totals: { groups: number; media: number; missingFiles: number };
+      groups: Array<{ folder: string; itemCount: number }>;
+    };
+  };
+
+  expect(inspectedAll.manifest.kind).toBe('instagram-carousels');
+  expect(inspectedAll.manifest.totals).toEqual({ groups: 3, media: 13, missingFiles: 0 });
+  expect(inspectedAll.manifest.groups.map((group) => [group.folder, group.itemCount])).toEqual([
+    ['01-dia-01-parte-1', 10],
+    ['02-dia-01-parte-2', 1],
+    ['03-dia-03', 2],
+  ]);
+  expect(inspectedAll.names).toContain('01-dia-01-parte-1/01_colosseum.png');
+  expect(inspectedAll.names).toContain('01-dia-01-parte-1/10_pantheon.png');
+  expect(inspectedAll.names).toContain('02-dia-01-parte-2/01_pantheon.png');
+  expect(inspectedAll.names).toContain('03-dia-03/01_vatican-museums.png');
+  expect(inspectedAll.names).toContain('03-dia-03/02_vatican-museums.png');
+
+  // Switch grouping mode to By place -> 4 place carousels.
+  await album.getByTestId('album-carousels-group-place').click();
+  await expect(album.getByTestId('album-filter-carousels')).toContainText('Carousels (4)');
+  await expect(album.getByTestId('album-carousel-card-place-rome-colosseum-p1')).toBeVisible();
+  await expect(album.getByTestId('album-carousel-card-place-rome-forum-p1')).toBeVisible();
+  await expect(album.getByTestId('album-carousel-card-place-rome-pantheon-p1')).toBeVisible();
+  await expect(album.getByTestId('album-carousel-card-place-rome-vatican-p1')).toBeVisible();
+});
+
+test('shows a helpful empty state in Carousels when no highlights exist yet', async ({ page }) => {
+  await seedStorage(page, {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-rome',
+        title: 'Rome',
+        emoji: '🏛️',
+        startDate: '2027-04-10',
+        endDate: '2027-04-10',
+        destinations: ['Rome'],
+      },
+    ],
+    activeTripId: 'trip-rome',
+    places: [
+      {
+        id: 'rome-colosseum',
+        tripId: 'trip-rome',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        sequenceOrder: 0,
+        status: 'visited',
+      },
+    ],
+    media: [
+      {
+        id: 'm-1',
+        placePinId: 'rome-colosseum',
+        type: 'photo',
+        uri: TINY_PNG,
+        createdAt: '2027-04-10T09:10:00Z',
+        sortOrder: 0,
+      },
+    ],
+  });
+
+  await page.goto('/album');
+  const album = page.getByTestId('album-screen');
+  await expect(album).toBeVisible({ timeout: 60_000 });
+
+  await expect(album.getByTestId('album-filter-carousels')).toContainText('Carousels (0)');
+  await album.getByTestId('album-filter-carousels').click();
+  await expect(album.getByTestId('album-carousels-empty')).toBeVisible();
+  await expect(album.getByTestId('album-carousels-empty')).toContainText('No carousel sets yet');
+
+  await album.getByTestId('album-carousels-browse-all').click();
+  await expect(album.getByTestId('album-scroll')).toBeVisible();
+});

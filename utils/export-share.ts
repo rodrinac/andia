@@ -10,9 +10,16 @@ import {
   decodeDataUriBytes,
   finalizeExportManifest,
   type ExportManifest,
-  type ExportPackageFilePlan,
   type ZipArchiveEntry,
 } from './export-package.ts';
+import {
+  buildInstagramCarouselExportPlan,
+  finalizeCarouselExportManifest,
+  type CarouselExportManifest,
+  type CarouselGroupBy,
+  type CollageLayoutKind,
+  type InstagramCarouselGroup,
+} from './instagram-carousel.ts';
 
 const EXPORTS_FOLDER = 'exports';
 
@@ -25,8 +32,18 @@ export interface ShareStructuredTripExportResult {
   delivery: 'native-share' | 'web-share' | 'web-download';
 }
 
-async function readSourceMediaBytes(planEntry: ExportPackageFilePlan): Promise<Uint8Array> {
-  const uri = planEntry.sourceUri.trim();
+export interface ShareInstagramCarouselExportResult {
+  zipFileName: string;
+  packageName: string;
+  exportedGroupCount: number;
+  exportedMediaCount: number;
+  missingMediaCount: number;
+  manifest: CarouselExportManifest;
+  delivery: 'native-share' | 'web-share' | 'web-download';
+}
+
+async function readSourceMediaBytes(sourceUri: string): Promise<Uint8Array> {
+  const uri = sourceUri.trim();
   if (!uri) {
     throw new Error('Empty media URI');
   }
@@ -50,7 +67,7 @@ async function readSourceMediaBytes(planEntry: ExportPackageFilePlan): Promise<U
   return new Uint8Array(buffer);
 }
 
-async function deliverWebZip(zipBytes: Uint8Array, zipFileName: string, tripTitle: string) {
+async function deliverWebZip(zipBytes: Uint8Array, zipFileName: string, shareTitle: string) {
   const arrayBuffer = zipBytes.buffer.slice(
     zipBytes.byteOffset,
     zipBytes.byteOffset + zipBytes.byteLength,
@@ -67,7 +84,7 @@ async function deliverWebZip(zipBytes: Uint8Array, zipFileName: string, tripTitl
       const webFile = new globalThis.File([blob], zipFileName, { type: 'application/zip' });
       if (navigator.canShare({ files: [webFile] })) {
         await navigator.share({
-          title: `${tripTitle} — Album Export`,
+          title: shareTitle,
           files: [webFile],
         });
         return 'web-share' as const;
@@ -185,7 +202,7 @@ export async function exportAndShareTripPackage({
 
   for (const filePlan of plan.files) {
     try {
-      const bytes = await readSourceMediaBytes(filePlan);
+      const bytes = await readSourceMediaBytes(filePlan.sourceUri);
       const createdDate = new Date(filePlan.createdAt);
       const modifiedAt = Number.isNaN(createdDate.getTime()) ? new Date(exportedAt) : createdDate;
       archiveEntries.push({
@@ -226,12 +243,104 @@ export async function exportAndShareTripPackage({
   const zipBytes = createZipArchive(fullEntries);
   const delivery =
     Platform.OS === 'web'
-      ? await deliverWebZip(zipBytes, plan.zipFileName, trip.title)
+      ? await deliverWebZip(zipBytes, plan.zipFileName, `${trip.title} — Album Export`)
       : await deliverNativeZip(zipBytes, plan.zipFileName, plan.packageName, fullEntries);
 
   return {
     zipFileName: plan.zipFileName,
     packageName: plan.packageName,
+    exportedMediaCount: archiveEntries.length,
+    missingMediaCount: missingFiles.length,
+    manifest: finalManifest,
+    delivery,
+  };
+}
+
+/**
+ * Builds and shares an Instagram carousel export package where each carousel
+ * group is stored in its own folder with zero-padded ordered slides (`01_...`..`10_...`)
+ * plus a root `manifest.json`.
+ */
+export async function exportAndShareCarouselGroups({
+  trip,
+  groups,
+  groupBy,
+  scope = groups.length === 1 ? 'single' : 'all',
+  layoutOverrides,
+  exportedAt = new Date().toISOString(),
+}: {
+  trip: Trip;
+  groups: readonly InstagramCarouselGroup[];
+  groupBy: CarouselGroupBy;
+  scope?: 'all' | 'single';
+  layoutOverrides?: Readonly<Record<string, CollageLayoutKind>>;
+  exportedAt?: string;
+}): Promise<ShareInstagramCarouselExportResult> {
+  const plan = buildInstagramCarouselExportPlan({
+    trip,
+    groups,
+    groupBy,
+    scope,
+    layoutOverrides,
+    exportedAt,
+  });
+  if (plan.files.length === 0) {
+    throw new Error('Mark at least one highlight before exporting Instagram carousels.');
+  }
+
+  const archiveEntries: ZipArchiveEntry[] = [];
+  const missingFiles: Array<{ mediaId: string; expectedPath: string; reason: string }> = [];
+
+  for (const filePlan of plan.files) {
+    try {
+      const bytes = await readSourceMediaBytes(filePlan.sourceUri);
+      const createdDate = new Date(filePlan.createdAt);
+      const modifiedAt = Number.isNaN(createdDate.getTime()) ? new Date(exportedAt) : createdDate;
+      archiveEntries.push({
+        path: filePlan.archivePath,
+        data: bytes,
+        modifiedAt,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unable to read media file';
+      missingFiles.push({
+        mediaId: filePlan.mediaId,
+        expectedPath: filePlan.archivePath,
+        reason,
+      });
+    }
+  }
+
+  if (archiveEntries.length === 0) {
+    throw new Error(
+      'None of the carousel media files could be read for export. Re-add missing files or export from the original device.',
+    );
+  }
+
+  const finalManifest = finalizeCarouselExportManifest(plan.manifest, missingFiles);
+  const manifestBytes = new TextEncoder().encode(`${JSON.stringify(finalManifest, null, 2)}\n`);
+  const exportTimestamp = new Date(exportedAt);
+  const manifestModifiedAt = Number.isNaN(exportTimestamp.getTime()) ? new Date() : exportTimestamp;
+
+  const fullEntries: ZipArchiveEntry[] = [
+    {
+      path: 'manifest.json',
+      data: manifestBytes,
+      modifiedAt: manifestModifiedAt,
+    },
+    ...archiveEntries,
+  ];
+
+  const zipBytes = createZipArchive(fullEntries);
+  const delivery =
+    Platform.OS === 'web'
+      ? await deliverWebZip(zipBytes, plan.zipFileName, `${trip.title} — Instagram Carousels`)
+      : await deliverNativeZip(zipBytes, plan.zipFileName, plan.packageName, fullEntries);
+
+  return {
+    zipFileName: plan.zipFileName,
+    packageName: plan.packageName,
+    exportedGroupCount: finalManifest.totals.groups,
     exportedMediaCount: archiveEntries.length,
     missingMediaCount: missingFiles.length,
     manifest: finalManifest,
