@@ -77,6 +77,21 @@ const updateJsonFile = (filePath, updater) => {
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`);
 };
 
+const updateAppJsonVersion = (filePath, nextVersion) => {
+  if (!existsSync(filePath)) return;
+  const contents = readFileSync(filePath, 'utf8');
+  const pattern = /^( {4}"version"\s*:\s*")[^"]+(")/m;
+  if (!pattern.test(contents)) {
+    throw new Error(`Could not find expo.version field in ${filePath}`);
+  }
+  const updated = contents.replace(pattern, `$1${nextVersion}$2`);
+  const parsed = JSON.parse(updated);
+  if (parsed?.expo?.version !== nextVersion) {
+    throw new Error(`Expected expo.version in ${filePath} to be updated to ${nextVersion}`);
+  }
+  writeFileSync(filePath, updated);
+};
+
 const updateWranglerVersion = (filePath, nextVersion) => {
   if (!existsSync(filePath)) return;
   const contents = readFileSync(filePath, 'utf8');
@@ -109,9 +124,7 @@ const main = () => {
       data.packages[''].version = nextVersion;
     }
   });
-  updateJsonFile(APP_JSON_PATH, (data) => {
-    data.expo.version = nextVersion;
-  });
+  updateAppJsonVersion(APP_JSON_PATH, nextVersion);
   updateWranglerVersion(WRANGLER_JSONC_PATH, nextVersion);
 
   console.error(`Bumping version: ${currentVersion} -> ${nextVersion} (${bump})`);
