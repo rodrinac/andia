@@ -7,7 +7,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "APP_VERSION": "1.0.0",
+    "APP_VERSION": "1.0.1",
     // Single exact origin, never "*" or a comma-separated list.
     "CORS_ALLOW_ORIGIN": "https://andia.expo.app",
     "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
