@@ -76,10 +76,26 @@ export function knownCities(destinations: readonly string[]): KnownCity[] {
   return ordered;
 }
 
+export type DestinationCenters = Readonly<Record<string, MapCoordinate>>;
+
+/** Centre for one destination: a built-in city first, then a saved lookup. */
+function centerForDestination(
+  destination: string,
+  centers?: DestinationCenters,
+): MapCoordinate | undefined {
+  const known = knownCitiesIn(destination);
+  if (known.length === 1) return CITY_CENTER[known[0]];
+  return finiteCoordinate(centers?.[destination]);
+}
+
 export function regionLabel(destinations: readonly string[]): string {
-  const cities = knownCities(destinations);
-  if (cities.length === 1) return cities[0];
-  return 'Rome & Naples';
+  const names = destinations.map((name) => name.trim()).filter(Boolean);
+  if (names.length === 0) return 'Rome & Naples';
+  if (names.every((name) => knownCitiesIn(name).length > 0)) {
+    const cities = knownCities(names);
+    return cities.length === 1 ? cities[0] : 'Rome & Naples';
+  }
+  return names.length <= 2 ? names.join(' & ') : `${names[0]} & ${names.length - 1} more`;
 }
 
 function regionAround(center: MapCoordinate, delta: number): MapRegion {
@@ -115,13 +131,20 @@ function regionCovering(points: readonly MapCoordinate[]): MapRegion {
  * Camera for the active trip. A single known city frames that city.
  * Rome + Naples, or an unknown destination, frames both.
  */
-export function regionForDestinations(destinations: readonly string[]): MapRegion {
-  const cities = knownCities(destinations);
-  const centers = (cities.length > 0 ? cities : (['Rome', 'Naples'] as const)).map(
-    (city) => CITY_CENTER[city],
-  );
-  if (centers.length === 1) return regionAround(centers[0], CITY_ZOOM_DELTA);
-  return regionCovering(centers);
+export function regionForDestinations(
+  destinations: readonly string[],
+  centers?: DestinationCenters,
+): MapRegion {
+  const points = destinations.flatMap((destination) => {
+    const center = centerForDestination(destination, centers);
+    return center ? [center] : [];
+  });
+  if (points.length === 0) {
+    // Nothing located yet: keep the original Rome + Naples framing.
+    return regionCovering([ROME, NAPLES]);
+  }
+  if (points.length === 1) return regionAround(points[0], CITY_ZOOM_DELTA);
+  return regionCovering(points);
 }
 
 /** Web-mercator zoom that fits `latitudeDelta` / `longitudeDelta` on screen. */
@@ -143,12 +166,16 @@ export function finiteCoordinate(value: MapCoordinate | undefined): MapCoordinat
  * Camera for one stop. A saved coordinate is framed up close.
  * Otherwise the stop's city is framed, and an unknown city falls back to both.
  */
-export function regionForPlace(city: string, coordinate?: MapCoordinate): MapRegion {
+export function regionForPlace(
+  city: string,
+  coordinate?: MapCoordinate,
+  centers?: DestinationCenters,
+): MapRegion {
   const saved = finiteCoordinate(coordinate);
   if (saved) return regionAround(saved, PLACE_ZOOM_DELTA);
   const matches = knownCitiesIn(city);
   if (matches.length === 1) return regionAround(CITY_CENTER[matches[0]], CITY_ZOOM_DELTA);
-  return regionForDestinations([city]);
+  return regionForDestinations([city], centers);
 }
 
 /**

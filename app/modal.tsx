@@ -28,8 +28,6 @@ const CATEGORIES: PlaceCategory[] = [
   'tip',
 ];
 
-const CITIES = ['Rome', 'Naples'];
-
 function formatTime(input: string): string {
   const cleaned = input.replace(/\D/g, '');
   if (cleaned.length === 0) return '';
@@ -68,7 +66,21 @@ export default function AddPlaceModal() {
   const [date, setDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
-  const [city, setCity] = useState(CITIES[0]);
+  const tripCities = Array.from(
+    new Set(
+      [
+        ...(activeTrip?.destinations ?? []),
+        ...state.places
+          .filter((place) => place.tripId === activeTrip?.id)
+          .map((place) => place.city),
+      ]
+        .map((name) => name.trim())
+        .filter(Boolean),
+    ),
+  );
+  const [city, setCity] = useState(tripCities[0] ?? '');
+  const [customCity, setCustomCity] = useState('');
+  const CITIES = Array.from(new Set([...tripCities, ...(editingPlace ? [editingPlace.city] : [])]));
   const [notes, setNotes] = useState('');
   const [reservationInfo, setReservationInfo] = useState('');
   const [tips, setTips] = useState('');
@@ -80,6 +92,7 @@ export default function AddPlaceModal() {
   if (!editingPlace && activeTrip && activeTrip !== syncedTrip) {
     setSyncedTrip(activeTrip);
     setDate(activeTrip.startDate);
+    setCity(activeTrip.destinations[0]?.trim() ?? '');
   }
 
   if (editingPlace && editingPlace !== syncedPlace) {
@@ -290,12 +303,26 @@ export default function AddPlaceModal() {
             <Pressable
               key={c}
               style={[styles.pill, c === city && styles.pillSelected]}
-              onPress={() => setCity(c)}
+              onPress={() => {
+                setCity(c);
+                setCustomCity('');
+              }}
             >
               <Text style={[styles.pillLabel, c === city && styles.pillLabelSelected]}>{c}</Text>
             </Pressable>
           ))}
         </View>
+
+        <TextInput
+          style={styles.input}
+          placeholder="Another city"
+          placeholderTextColor={Latte.overlay0}
+          value={customCity}
+          onChangeText={(text) => {
+            setCustomCity(text);
+            if (text.trim()) setCity(text.trim());
+          }}
+        />
 
         <LocationField
           ref={locationRef}

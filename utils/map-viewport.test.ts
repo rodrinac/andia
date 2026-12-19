@@ -45,9 +45,17 @@ describe('regionForDestinations', () => {
     assert.equal(regionLabel(['Rome and Naples']), 'Rome & Naples');
   });
 
-  it('falls back to a Rome and Naples frame for an unknown destination', () => {
+  it('frames a looked-up destination outside Italy', () => {
+    const centers = { Lisbon: { latitude: 38.7223, longitude: -9.1393 } };
+    const region = regionForDestinations(['Lisbon'], centers);
+    assert.equal(region.latitude, 38.7223);
+    assert.equal(region.longitudeDelta, 0.09);
+    assert.equal(regionLabel(['Lisbon', 'Porto', 'Faro']), 'Lisbon & 2 more');
+  });
+
+  it('keeps the Rome and Naples frame when an unknown destination has no lookup', () => {
     const region = regionForDestinations(['Florence']);
-    assert.equal(regionLabel(['Florence']), 'Rome & Naples');
+    assert.equal(regionLabel(['Florence']), 'Florence');
     assert.ok(region.latitude < 41.9028 && region.latitude > 40.8518);
     assert.ok(region.latitudeDelta > 1);
   });

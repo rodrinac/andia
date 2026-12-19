@@ -3,6 +3,7 @@ import type { PlacePin } from '@/types/trip';
 import {
   finiteCoordinate,
   regionForDestinations,
+  type DestinationCenters,
   regionForPlace,
   type MapCoordinate,
   type MapRegion,
@@ -118,11 +119,13 @@ export function regionForPoints(points: readonly (MapCoordinate | undefined)[]):
 export function recenterTarget({
   places,
   destinations,
+  centers,
   nextStop,
   today,
 }: {
   places: readonly Pick<PlacePin, 'date' | 'coordinates' | 'status'>[];
   destinations: readonly string[];
+  centers?: DestinationCenters;
   nextStop: Pick<PlacePin, 'date'> | null;
   today: string;
 }): RecenterTarget {
@@ -148,7 +151,7 @@ export function recenterTarget({
   }
 
   return {
-    region: regionForDestinations(destinations),
+    region: regionForDestinations(destinations, centers),
     scope: 'destination',
     accessibilityLabel: 'Recenter map',
   };
