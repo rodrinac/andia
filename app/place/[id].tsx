@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CategoryBadge } from '@/components/category-badge';
+import { PlaceAiTipsSection } from '@/components/place-ai-tips-section';
 import { PlaceMediaSection } from '@/components/place-media-section';
 import { PlaceStatusActions } from '@/components/place-status-actions';
 import { PointMap } from '@/components/point-map/point-map';
@@ -233,6 +234,20 @@ export default function PlaceDetailScreen() {
               <Text style={styles.sectionBody}>{place.tips}</Text>
             </View>
           ) : null}
+
+          <PlaceAiTipsSection
+            title={currentPlace.title}
+            city={currentPlace.city}
+            category={currentPlace.category}
+            date={currentPlace.date}
+            notes={currentPlace.notes}
+            onSaveToTips={(formattedTips) => {
+              const nextTips = currentPlace.tips
+                ? `${currentPlace.tips}\n\n${formattedTips}`
+                : formattedTips;
+              dispatch({ type: 'UPDATE_PLACE', place: { ...currentPlace, tips: nextTips } });
+            }}
+          />
 
           <PlaceMediaSection
             key={currentPlace.id}

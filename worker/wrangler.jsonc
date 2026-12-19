@@ -1,0 +1,42 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "andia",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "APP_VERSION": "1.0.0",
+    // Single exact origin, never "*" or a comma-separated list.
+    "CORS_ALLOW_ORIGIN": "https://andia.expo.app",
+    "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  },
+  "ai": {
+    "binding": "AI",
+  },
+  // Account-wide namespace IDs: 3001/3002 are distinct from cinemaclub (2001/2002).
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "3001",
+      "simple": { "limit": 60, "period": 10 },
+    },
+    {
+      "name": "AI_RATE_LIMITER",
+      "namespace_id": "3002",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05,
+    },
+  },
+}
