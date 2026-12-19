@@ -47,7 +47,7 @@ Tiles update only after a new Android native build (`npx expo run:android`, or a
 
 ### EAS Build
 
-This repo has no `eas.json` yet. When you add EAS, create the variable for each build environment. Keep the name as `GOOGLE_MAPS_API_KEY` (no `EXPO_PUBLIC_` prefix) so the client bundle does not inline it. EAS injects it as `process.env.GOOGLE_MAPS_API_KEY` during prebuild:
+Add the variables for each EAS environment. Keep `GOOGLE_MAPS_API_KEY` as a secret (no `EXPO_PUBLIC_` prefix) so the client bundle does not inline it. EAS injects it as `process.env.GOOGLE_MAPS_API_KEY` during prebuild:
 
 ```bash
 eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment development --visibility secret
@@ -55,7 +55,24 @@ eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment previ
 eas env:create --name GOOGLE_MAPS_API_KEY --value <your-key> --environment production --visibility secret
 ```
 
-You can also add it in the Expo dashboard under Environment variables. If a build uses a `.easignore` copied from `.gitignore`, that is fine: the key comes from EAS, not from a committed `.env`.
+Set `EXPO_PUBLIC_ANDIA_API_URL` (plaintext) for remote preview and production builds to your deployed Cloudflare Worker API base URL ending in `/api`. The `eas-build-pre-install` guard validates it on remote preview/production builds:
+
+```bash
+eas env:set production --name EXPO_PUBLIC_ANDIA_API_URL --value https://andia.<subdomain>.workers.dev/api --visibility plaintext --scope project
+npm run build:web:production
+npx eas deploy --export-dir dist --environment production --prod
+```
+
+## Cloudflare Worker Integration
+
+Andia includes an optional TypeScript Cloudflare Worker (`worker/`) that keeps the app 100% offline-first when unset:
+
+- `GET /api/places/search` — edge-cached OpenStreetMap Nominatim place search & geocoding
+- `POST /api/ai/place-tips` — Workers AI structured local tips (cached at the edge)
+- `POST /api/ai/album-captions` — Workers AI album title, journal blurb, Instagram caption, hashtags, and slide captions
+- `GET /health` — health check
+
+See [docs/cloudflare-worker-runbook.md](docs/cloudflare-worker-runbook.md) for local dev, rate limiting, and deployment settings.
 
 ### Google Cloud
 

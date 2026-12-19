@@ -302,6 +302,19 @@ export default function AddPlaceModal() {
           key={editingPlace?.id ?? 'new-stop'}
           city={city}
           initialCoordinates={editingPlace?.coordinates}
+          onSelectSearchResult={(result) => {
+            if (!title.trim()) {
+              setTitle(result.name);
+            }
+            if (result.city) {
+              const matchedCity = CITIES.find(
+                (item) => item.toLowerCase() === result.city?.toLowerCase(),
+              );
+              if (matchedCity) {
+                setCity(matchedCity);
+              }
+            }
+          }}
         />
 
         {/* Notes */}

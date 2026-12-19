@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { AlbumAiCaptionsCard } from '@/components/album-ai-captions-card';
 import { CarouselCollagePreview } from '@/components/carousel-collage-preview';
 import { MediaViewer } from '@/components/media-viewer';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
@@ -497,6 +498,8 @@ export default function AlbumScreen() {
           </View>
         </View>
       ) : null}
+
+      <AlbumAiCaptionsCard trip={activeTrip} places={state.places} isDesktop={isDesktop} />
 
       {album.totalMedia > 0 ? (
         <View style={styles.filterBarOuter}>

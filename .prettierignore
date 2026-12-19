@@ -4,3 +4,7 @@ dist
 coverage
 playwright-report
 test-results
+.wrangler
+worker/.wrangler
+worker/worker-configuration.d.ts
+build

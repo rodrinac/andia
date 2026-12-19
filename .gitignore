@@ -50,3 +50,8 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Cloudflare Wrangler / build artifacts
+.wrangler/
+worker/.wrangler/
+build/
