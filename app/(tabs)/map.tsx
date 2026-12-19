@@ -53,6 +53,7 @@ export default function MapScreen() {
   const { state } = useTripStore();
   const activeTrip = state.trips.find((trip) => trip.id === state.activeTripId);
   const destinations = activeTrip?.destinations;
+  const centers = activeTrip?.destinationCenters;
   const today = todayIsoDate();
 
   const [selection, setSelection] = useState<FilterSelection>({
@@ -100,16 +101,17 @@ export default function MapScreen() {
   const nextStop = cardState.kind === 'next' ? cardState.place : null;
 
   const destinationRegion = useMemo(
-    () => regionForDestinations(destinations ?? []),
-    [destinations],
+    () => regionForDestinations(destinations ?? [], centers),
+    [destinations, centers],
   );
   const filteredRegion = useMemo(
     () =>
       regionForFilteredPlaces({
         filteredPlaces,
         destinations: destinations ?? [],
+        centers,
       }),
-    [destinations, filteredPlaces],
+    [centers, destinations, filteredPlaces],
   );
   const region = hasActiveFilter ? filteredRegion : destinationRegion;
 
@@ -128,11 +130,13 @@ export default function MapScreen() {
     return recenterTarget({
       places,
       destinations: destinations ?? [],
+      centers,
       nextStop,
       today,
     });
   }, [
     destinations,
+    centers,
     filteredRegion,
     hasActiveFilter,
     nextStop,

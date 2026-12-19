@@ -26,6 +26,7 @@ import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { geocodeDestinations } from '@/utils/geocode';
 import { findNextStop } from '@/utils/next-stop';
 import { getMoveBlockInDay, orderDayStops } from '@/utils/stop-order';
 import { getDaysBetween, todayIsoDate } from '@/utils/trip-dates';
@@ -191,12 +192,15 @@ export default function TimelineScreen() {
     ]).start();
   }, [isKeyboardVisible, logoFadeAnimation, topMenuFadeAnimation]);
 
-  function handleCreateFirstTrip() {
+  async function handleCreateFirstTrip() {
     const destination = tripPlace.trim();
     if (!destination) {
       Alert.alert('Trip setup', 'Place is required.');
       return;
     }
+
+    // Best-effort lookup so the map opens on this destination. Never blocks creation.
+    const destinationCenters = await geocodeDestinations([destination]);
 
     // The place is the trip's title; the emoji is stored on its own and shown beside it.
     const trip = {
@@ -206,6 +210,8 @@ export default function TimelineScreen() {
       startDate: tripStart,
       endDate: tripEnd,
       destinations: [destination],
+      destinationCenters:
+        Object.keys(destinationCenters).length > 0 ? destinationCenters : undefined,
     };
 
     dispatch({ type: 'CREATE_TRIP', trip });
@@ -309,7 +315,7 @@ export default function TimelineScreen() {
               <AndiaWordmark />
               {isWeb ? (
                 <Text testID="brand-tagline" style={styles.brandTagline}>
-                  Your Italy trip companion
+                  Your trip companion
                 </Text>
               ) : null}
             </Animated.View>

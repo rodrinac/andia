@@ -32,6 +32,8 @@ export interface Trip {
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
   destinations: string[];
+  /** Map centre per destination name, looked up when the trip is saved. */
+  destinationCenters?: Record<string, Coordinates>;
 }
 
 export interface MediaItem {

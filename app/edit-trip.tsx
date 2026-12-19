@@ -18,6 +18,7 @@ import { EmojiPickerField } from '@/components/emoji-picker-field';
 import { Fonts, Latte } from '@/constants/theme';
 import { useTripStore } from '@/store/trip-store';
 import type { Trip } from '@/types/trip';
+import { geocodeDestinations } from '@/utils/geocode';
 import { countTripDays, isIsoDate, MAX_TRIP_DAYS } from '@/utils/trip-dates';
 
 const isWeb = Platform.OS === 'web';
@@ -88,7 +89,7 @@ function EditTripForm({ trip, onClose }: { trip: Trip; onClose: () => void }) {
     setDestinationDraft('');
   }
 
-  function handleSave() {
+  async function handleSave() {
     const nextTitle = title.trim();
     if (!nextTitle) {
       setError('Give this trip a name first.');
@@ -111,6 +112,7 @@ function EditTripForm({ trip, onClose }: { trip: Trip; onClose: () => void }) {
     }
 
     const nextEmoji = emoji.trim();
+    const destinationCenters = await geocodeDestinations(nextDestinations, trip.destinationCenters);
     dispatch({
       type: 'UPDATE_TRIP',
       trip: {
@@ -118,6 +120,8 @@ function EditTripForm({ trip, onClose }: { trip: Trip; onClose: () => void }) {
         title: nextTitle,
         emoji: nextEmoji || undefined,
         destinations: nextDestinations,
+        destinationCenters:
+          Object.keys(destinationCenters).length > 0 ? destinationCenters : undefined,
         startDate,
         endDate,
       },
@@ -178,7 +182,7 @@ function EditTripForm({ trip, onClose }: { trip: Trip; onClose: () => void }) {
                 setTitle(text);
                 setError(null);
               }}
-              placeholder="Italy in April"
+              placeholder="Summer in Portugal"
               placeholderTextColor={Latte.overlay0}
             />
           </View>

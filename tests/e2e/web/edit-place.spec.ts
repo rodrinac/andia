@@ -39,7 +39,7 @@ test('edits a stop from its page and keeps the change on the timeline', async ({
   await page.getByTestId('place-name-input').fill('Roman Forum');
   await page.getByText('Food & Drink', { exact: true }).click();
   await page.getByTestId('start-time-input').fill('0930');
-  await page.getByText('Naples', { exact: true }).click();
+  await page.getByPlaceholder('Another city').fill('Naples');
   await page
     .getByPlaceholder('Any details, reminders, or descriptions...')
     .fill('Go early for shorter lines');
@@ -104,4 +104,17 @@ test('keeps the stop when delete is cancelled', async ({ page }) => {
   await page.getByTestId('place-back-button').click();
   await expect(page.getByTestId('timeline-place').filter({ hasText: 'Colosseum' })).toBeVisible();
   await expect(page.getByText(/1 stop$/)).toBeVisible();
+});
+
+test('offers the trip destination, not Italian cities, when adding a stop', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('brand-tagline')).toHaveText('Your trip companion');
+  await page.getByPlaceholder('Rome').fill('Lisbon');
+  await page.getByText('Create Trip', { exact: true }).click();
+  await expect(page.getByTestId('add-stop-fab')).toBeVisible();
+
+  await page.getByTestId('add-stop-fab').click();
+  await expect(page.getByText('New Stop', { exact: true })).toBeVisible();
+  await expect(page.getByText('Naples', { exact: true })).toHaveCount(0);
+  await expect(page.getByPlaceholder('Another city')).toBeVisible();
 });

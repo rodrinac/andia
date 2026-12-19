@@ -1,7 +1,12 @@
 import type { PlaceCategory, PlacePin, Trip } from '@/types/trip';
 
 import { regionForPoints } from './map-camera.ts';
-import { finiteCoordinate, regionForDestinations, type MapRegion } from './map-viewport.ts';
+import {
+  finiteCoordinate,
+  regionForDestinations,
+  type DestinationCenters,
+  type MapRegion,
+} from './map-viewport.ts';
 import { getDaysBetween, isIsoDate, MAX_TRIP_DAYS } from './trip-dates.ts';
 
 export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
@@ -111,13 +116,15 @@ export function filterPlacesForMap<T extends Pick<PlacePin, 'date' | 'category'>
 export function regionForFilteredPlaces({
   filteredPlaces,
   destinations,
+  centers,
 }: {
   filteredPlaces: readonly Pick<PlacePin, 'coordinates'>[];
   destinations: readonly string[];
+  centers?: DestinationCenters;
 }): MapRegion {
   const coordinates = filteredPlaces.flatMap((place) => {
     const coord = finiteCoordinate(place.coordinates);
     return coord ? [coord] : [];
   });
-  return regionForPoints(coordinates) ?? regionForDestinations(destinations);
+  return regionForPoints(coordinates) ?? regionForDestinations(destinations, centers);
 }
