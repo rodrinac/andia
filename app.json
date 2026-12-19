@@ -4,11 +4,7 @@
     "slug": "andia",
     "owner": "rodrinac",
     "githubUrl": "https://github.com/rodrinac/andia",
-    "platforms": [
-      "ios",
-      "android",
-      "web"
-    ],
+    "platforms": ["ios", "android", "web"],
     "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
