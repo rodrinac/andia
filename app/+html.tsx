@@ -17,6 +17,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="color-scheme" content="light" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: rootStyles }} />
+        <link rel="stylesheet" href="/leaflet/leaflet.css" />
         {headNodes}
       </head>
       <body {...bodyAttributes}>

@@ -1,5 +1,3 @@
-import 'leaflet/dist/leaflet.css';
-
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
