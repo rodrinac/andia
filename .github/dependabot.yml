@@ -9,6 +9,9 @@ updates:
     directory: '/' # Location of package manifests
     schedule:
       interval: 'weekly'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
     # Expo SDK pins these packages (including exact patch versions); upgrade them together
     # via `npx expo install --fix` instead of one-by-one so `npx expo install --check` stays green.
     ignore:
