@@ -8,3 +8,4 @@ test-results
 worker/.wrangler
 worker/worker-configuration.d.ts
 build
+public/leaflet
