@@ -30,11 +30,6 @@ updates:
           - 'version-update:semver-major'
           - 'version-update:semver-minor'
           - 'version-update:semver-patch'
-      - dependency-name: 'eslint-config-expo'
-        update-types:
-          - 'version-update:semver-major'
-          - 'version-update:semver-minor'
-          - 'version-update:semver-patch'
       - dependency-name: 'react'
         update-types:
           - 'version-update:semver-major'
@@ -60,6 +55,3 @@ updates:
           - 'version-update:semver-major'
           - 'version-update:semver-minor'
           - 'version-update:semver-patch'
-      # Stay on ESLint 9 until eslint-config-expo supports ESLint 10+.
-      - dependency-name: 'eslint'
-        update-types: ['version-update:semver-major']

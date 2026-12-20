@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import type { MapRegion, TripMapPin } from '@/utils/map-viewport';
 
@@ -23,6 +23,7 @@ export interface TripMapProps {
   /** Optional callback to clear active filters from an empty Stops list. */
   onClearFilters?: () => void;
   onPinPress?: (pin: TripMapPin) => void;
+  ref?: Ref<TripMapHandle>;
 }
 
 export interface TripMapHandle {

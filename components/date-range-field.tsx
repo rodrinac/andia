@@ -19,7 +19,15 @@ const MONTH_NAMES = [
   'November',
   'December',
 ];
-const WEEKDAY_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const WEEKDAYS = [
+  { id: 'mon', label: 'M' },
+  { id: 'tue', label: 'T' },
+  { id: 'wed', label: 'W' },
+  { id: 'thu', label: 'T' },
+  { id: 'fri', label: 'F' },
+  { id: 'sat', label: 'S' },
+  { id: 'sun', label: 'S' },
+];
 
 interface VisibleMonth {
   year: number;
@@ -35,15 +43,27 @@ function shiftMonth({ year, month }: VisibleMonth, delta: number): VisibleMonth 
   return { year: Math.floor(total / 12), month: total % 12 };
 }
 
+interface CalendarCell {
+  key: string;
+  day: string | null;
+}
+
 /** Monday-first grid of ISO dates for a month, padded with nulls. */
-function buildMonthGrid({ year, month }: VisibleMonth): (string | null)[] {
+function buildMonthGrid({ year, month }: VisibleMonth): CalendarCell[] {
   const firstWeekday = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const cells: (string | null)[] = Array(firstWeekday).fill(null);
+  const cells: CalendarCell[] = Array.from({ length: firstWeekday }, (_, i) => ({
+    key: `${year}-${month}-lead-${i}`,
+    day: null,
+  }));
   for (let day = 1; day <= daysInMonth; day++) {
-    cells.push(`${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+    const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ key: iso, day: iso });
   }
-  while (cells.length % 7 !== 0) cells.push(null);
+  let trail = 0;
+  while (cells.length % 7 !== 0) {
+    cells.push({ key: `${year}-${month}-trail-${trail++}`, day: null });
+  }
   return cells;
 }
 
@@ -172,18 +192,19 @@ export function DateRangeField({
             </View>
 
             <View style={styles.grid}>
-              {WEEKDAY_INITIALS.map((initial, index) => (
-                <View key={`weekday-${index}`} style={styles.cell}>
-                  <Text style={styles.weekday}>{initial}</Text>
+              {WEEKDAYS.map((weekday) => (
+                <View key={weekday.id} style={styles.cell}>
+                  <Text style={styles.weekday}>{weekday.label}</Text>
                 </View>
               ))}
-              {cells.map((day, index) => {
-                if (!day) return <View key={`blank-${index}`} style={styles.cell} />;
+              {cells.map((cell) => {
+                if (!cell.day) return <View key={cell.key} style={styles.cell} />;
+                const day = cell.day;
                 const isEdge = day === draftStart || day === draftEnd;
                 const inRange = day > draftStart && day < draftEnd;
                 const disabled = latestEnd !== null && day > latestEnd;
                 return (
-                  <View key={day} style={styles.cell}>
+                  <View key={cell.key} style={styles.cell}>
                     {inRange || (isEdge && draftStart !== draftEnd) ? (
                       <View
                         style={[
