@@ -1064,174 +1064,181 @@ export default function AlbumScreen() {
               </View>
 
               <View style={styles.storyGrid}>
-                {chunkRows(highlights, storyColumns).map((row, rowIndex) => (
-                  <View key={rowIndex} style={styles.mediaRow}>
-                    {row.map((entry, colIndex) => {
-                      const storyIndex = rowIndex * storyColumns + colIndex;
-                      const { media: item, place, dayNumber } = entry;
-                      const category =
-                        CATEGORY_CONFIG[place.category as PlaceCategory] ??
-                        CATEGORY_CONFIG.attraction;
-                      const isFirst = storyIndex === 0;
-                      const isLast = storyIndex === highlights.length - 1;
+                {chunkRows(highlights, storyColumns).map((row, rowIndex) => {
+                  const storyRowKey = row.map((entry) => entry.media.id).join('-');
+                  const storySpacers = Array.from(
+                    { length: storyColumns - row.length },
+                    (_, n) => `${storyRowKey}-spacer-${n + 1}`,
+                  );
+                  return (
+                    <View key={storyRowKey} style={styles.mediaRow}>
+                      {row.map((entry, colIndex) => {
+                        const storyIndex = rowIndex * storyColumns + colIndex;
+                        const { media: item, place, dayNumber } = entry;
+                        const category =
+                          CATEGORY_CONFIG[place.category as PlaceCategory] ??
+                          CATEGORY_CONFIG.attraction;
+                        const isFirst = storyIndex === 0;
+                        const isLast = storyIndex === highlights.length - 1;
 
-                      return (
-                        <View
-                          key={item.id}
-                          testID={`album-story-card-${storyIndex}`}
-                          style={[
-                            styles.storyCard,
-                            { backgroundColor: theme.card, borderColor: theme.surface },
-                          ]}
-                        >
-                          <View style={styles.storyFrameWrap}>
-                            <Pressable
-                              testID={`album-story-media-${storyIndex}`}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                item.caption
-                                  ? `Highlight ${storyIndex + 1}: ${item.caption}`
-                                  : `Open highlight ${storyIndex + 1} from ${place.title}`
-                              }
-                              onPress={() => setViewerTarget({ mode: 'story', mediaId: item.id })}
-                              style={({ pressed }) => [
-                                styles.storyMediaPress,
-                                pressed && styles.pressed,
-                              ]}
-                            >
-                              <View style={styles.mediaFrame}>
-                                <MediaThumb
-                                  item={item}
-                                  placeTitle={place.title}
-                                  photoTestId={`album-story-photo-${storyIndex}`}
-                                  videoTileTestId={`album-story-video-${storyIndex}`}
-                                  videoBadgeTestId={`album-story-video-badge-${storyIndex}`}
-                                  index={storyIndex}
-                                />
+                        return (
+                          <View
+                            key={item.id}
+                            testID={`album-story-card-${storyIndex}`}
+                            style={[
+                              styles.storyCard,
+                              { backgroundColor: theme.card, borderColor: theme.surface },
+                            ]}
+                          >
+                            <View style={styles.storyFrameWrap}>
+                              <Pressable
+                                testID={`album-story-media-${storyIndex}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                  item.caption
+                                    ? `Highlight ${storyIndex + 1}: ${item.caption}`
+                                    : `Open highlight ${storyIndex + 1} from ${place.title}`
+                                }
+                                onPress={() => setViewerTarget({ mode: 'story', mediaId: item.id })}
+                                style={({ pressed }) => [
+                                  styles.storyMediaPress,
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                <View style={styles.mediaFrame}>
+                                  <MediaThumb
+                                    item={item}
+                                    placeTitle={place.title}
+                                    photoTestId={`album-story-photo-${storyIndex}`}
+                                    videoTileTestId={`album-story-video-${storyIndex}`}
+                                    videoBadgeTestId={`album-story-video-badge-${storyIndex}`}
+                                    index={storyIndex}
+                                  />
+                                </View>
+                              </Pressable>
+
+                              <View
+                                testID={`album-story-order-${storyIndex}`}
+                                style={styles.storyOrderBadge}
+                              >
+                                <Text style={styles.storyOrderText}>#{storyIndex + 1}</Text>
                               </View>
-                            </Pressable>
 
-                            <View
-                              testID={`album-story-order-${storyIndex}`}
-                              style={styles.storyOrderBadge}
-                            >
-                              <Text style={styles.storyOrderText}>#{storyIndex + 1}</Text>
+                              <Pressable
+                                testID={`album-story-highlight-${storyIndex}`}
+                                accessibilityRole="button"
+                                accessibilityLabel="Remove from highlights"
+                                accessibilityState={{ selected: true }}
+                                onPress={() => handleToggleHighlight(item.id)}
+                                hitSlop={6}
+                                style={({ pressed }) => [
+                                  styles.highlightBadgeButton,
+                                  styles.highlightBadgeButtonActive,
+                                  pressed && styles.pressed,
+                                ]}
+                              >
+                                <MaterialIcons name="star" size={15} color={Latte.white} />
+                              </Pressable>
                             </View>
 
                             <Pressable
-                              testID={`album-story-highlight-${storyIndex}`}
+                              testID={`album-story-place-${storyIndex}`}
                               accessibilityRole="button"
-                              accessibilityLabel="Remove from highlights"
-                              accessibilityState={{ selected: true }}
-                              onPress={() => handleToggleHighlight(item.id)}
-                              hitSlop={6}
+                              accessibilityLabel={`Open ${place.title}`}
+                              onPress={() => router.push(`/place/${place.id}`)}
                               style={({ pressed }) => [
-                                styles.highlightBadgeButton,
-                                styles.highlightBadgeButtonActive,
+                                styles.storyPlaceRow,
                                 pressed && styles.pressed,
                               ]}
                             >
-                              <MaterialIcons name="star" size={15} color={Latte.white} />
-                            </Pressable>
-                          </View>
-
-                          <Pressable
-                            testID={`album-story-place-${storyIndex}`}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open ${place.title}`}
-                            onPress={() => router.push(`/place/${place.id}`)}
-                            style={({ pressed }) => [
-                              styles.storyPlaceRow,
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <View
-                              style={[styles.storyPlaceDot, { backgroundColor: category.color }]}
-                            />
-                            <Text
-                              style={[styles.storyPlaceText, { color: theme.text }]}
-                              numberOfLines={1}
-                            >
-                              Day {dayNumber} · {place.title}
-                            </Text>
-                          </Pressable>
-
-                          {item.caption ? (
-                            <Text
-                              testID={`album-story-caption-${storyIndex}`}
-                              style={[styles.caption, { color: theme.muted }]}
-                              numberOfLines={2}
-                            >
-                              {item.caption}
-                            </Text>
-                          ) : null}
-
-                          <View style={styles.storyMoveRow}>
-                            <Pressable
-                              testID={`album-story-move-earlier-${storyIndex}`}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Move highlight ${storyIndex + 1} earlier`}
-                              accessibilityState={{ disabled: isFirst }}
-                              disabled={isFirst}
-                              onPress={() => handleMoveStoryItem(item.id, -1)}
-                              style={({ pressed }) => [
-                                styles.storyMoveButton,
-                                { backgroundColor: theme.canvasMuted },
-                                isFirst && styles.storyMoveButtonDisabled,
-                                pressed && !isFirst && styles.pressed,
-                              ]}
-                            >
-                              <MaterialIcons
-                                name="arrow-back"
-                                size={14}
-                                color={isFirst ? Latte.overlay0 : theme.text}
+                              <View
+                                style={[styles.storyPlaceDot, { backgroundColor: category.color }]}
                               />
                               <Text
-                                style={[
-                                  styles.storyMoveText,
-                                  { color: isFirst ? Latte.overlay0 : theme.text },
-                                ]}
+                                style={[styles.storyPlaceText, { color: theme.text }]}
+                                numberOfLines={1}
                               >
-                                Earlier
+                                Day {dayNumber} · {place.title}
                               </Text>
                             </Pressable>
-                            <Pressable
-                              testID={`album-story-move-later-${storyIndex}`}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Move highlight ${storyIndex + 1} later`}
-                              accessibilityState={{ disabled: isLast }}
-                              disabled={isLast}
-                              onPress={() => handleMoveStoryItem(item.id, 1)}
-                              style={({ pressed }) => [
-                                styles.storyMoveButton,
-                                { backgroundColor: theme.canvasMuted },
-                                isLast && styles.storyMoveButtonDisabled,
-                                pressed && !isLast && styles.pressed,
-                              ]}
-                            >
+
+                            {item.caption ? (
                               <Text
-                                style={[
-                                  styles.storyMoveText,
-                                  { color: isLast ? Latte.overlay0 : theme.text },
+                                testID={`album-story-caption-${storyIndex}`}
+                                style={[styles.caption, { color: theme.muted }]}
+                                numberOfLines={2}
+                              >
+                                {item.caption}
+                              </Text>
+                            ) : null}
+
+                            <View style={styles.storyMoveRow}>
+                              <Pressable
+                                testID={`album-story-move-earlier-${storyIndex}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Move highlight ${storyIndex + 1} earlier`}
+                                accessibilityState={{ disabled: isFirst }}
+                                disabled={isFirst}
+                                onPress={() => handleMoveStoryItem(item.id, -1)}
+                                style={({ pressed }) => [
+                                  styles.storyMoveButton,
+                                  { backgroundColor: theme.canvasMuted },
+                                  isFirst && styles.storyMoveButtonDisabled,
+                                  pressed && !isFirst && styles.pressed,
                                 ]}
                               >
-                                Later
-                              </Text>
-                              <MaterialIcons
-                                name="arrow-forward"
-                                size={14}
-                                color={isLast ? Latte.overlay0 : theme.text}
-                              />
-                            </Pressable>
+                                <MaterialIcons
+                                  name="arrow-back"
+                                  size={14}
+                                  color={isFirst ? Latte.overlay0 : theme.text}
+                                />
+                                <Text
+                                  style={[
+                                    styles.storyMoveText,
+                                    { color: isFirst ? Latte.overlay0 : theme.text },
+                                  ]}
+                                >
+                                  Earlier
+                                </Text>
+                              </Pressable>
+                              <Pressable
+                                testID={`album-story-move-later-${storyIndex}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Move highlight ${storyIndex + 1} later`}
+                                accessibilityState={{ disabled: isLast }}
+                                disabled={isLast}
+                                onPress={() => handleMoveStoryItem(item.id, 1)}
+                                style={({ pressed }) => [
+                                  styles.storyMoveButton,
+                                  { backgroundColor: theme.canvasMuted },
+                                  isLast && styles.storyMoveButtonDisabled,
+                                  pressed && !isLast && styles.pressed,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.storyMoveText,
+                                    { color: isLast ? Latte.overlay0 : theme.text },
+                                  ]}
+                                >
+                                  Later
+                                </Text>
+                                <MaterialIcons
+                                  name="arrow-forward"
+                                  size={14}
+                                  color={isLast ? Latte.overlay0 : theme.text}
+                                />
+                              </Pressable>
+                            </View>
                           </View>
-                        </View>
-                      );
-                    })}
-                    {Array.from({ length: storyColumns - row.length }).map((_, spacerIdx) => (
-                      <View key={`story-spacer-${spacerIdx}`} style={styles.mediaCellSpacer} />
-                    ))}
-                  </View>
-                ))}
+                        );
+                      })}
+                      {storySpacers.map((spacerKey) => (
+                        <View key={spacerKey} style={styles.mediaCellSpacer} />
+                      ))}
+                    </View>
+                  );
+                })}
               </View>
             </View>
           </ScrollView>
@@ -1331,83 +1338,90 @@ export default function AlbumScreen() {
                         </Pressable>
 
                         <View style={styles.mediaGrid}>
-                          {rows.map((row, rowIndex) => (
-                            <View key={rowIndex} style={styles.mediaRow}>
-                              {row.map((item, colIndex) => {
-                                const itemIndex = rowIndex * columns + colIndex;
-                                return (
-                                  <View key={item.id} style={styles.mediaCell}>
-                                    <Pressable
-                                      testID={`album-media-item-${place.id}-${itemIndex}`}
-                                      accessibilityRole="button"
-                                      accessibilityLabel={
-                                        item.caption
-                                          ? `${item.type === 'video' ? 'Video' : 'Photo'}: ${item.caption}`
-                                          : `Open ${item.type === 'video' ? 'video' : 'photo'} ${itemIndex + 1} from ${place.title}`
-                                      }
-                                      onPress={() =>
-                                        setViewerTarget({
-                                          mode: 'all',
-                                          placeId: place.id,
-                                          mediaId: item.id,
-                                        })
-                                      }
-                                      style={({ pressed }) => [
-                                        styles.mediaCellPress,
-                                        pressed && styles.pressed,
-                                      ]}
-                                    >
-                                      <View style={styles.mediaFrame}>
-                                        <MediaThumb
-                                          item={item}
-                                          placeTitle={place.title}
-                                          photoTestId={`album-photo-image-${place.id}-${itemIndex}`}
-                                          videoTileTestId={`album-video-tile-${place.id}-${itemIndex}`}
-                                          videoBadgeTestId={`album-video-badge-${place.id}-${itemIndex}`}
-                                          index={itemIndex}
+                          {rows.map((row, rowIndex) => {
+                            const rowKey = row.map((item) => item.id).join('-');
+                            const spacers = Array.from(
+                              { length: columns - row.length },
+                              (_, n) => `${rowKey}-spacer-${n + 1}`,
+                            );
+                            return (
+                              <View key={rowKey} style={styles.mediaRow}>
+                                {row.map((item, colIndex) => {
+                                  const itemIndex = rowIndex * columns + colIndex;
+                                  return (
+                                    <View key={item.id} style={styles.mediaCell}>
+                                      <Pressable
+                                        testID={`album-media-item-${place.id}-${itemIndex}`}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={
+                                          item.caption
+                                            ? `${item.type === 'video' ? 'Video' : 'Photo'}: ${item.caption}`
+                                            : `Open ${item.type === 'video' ? 'video' : 'photo'} ${itemIndex + 1} from ${place.title}`
+                                        }
+                                        onPress={() =>
+                                          setViewerTarget({
+                                            mode: 'all',
+                                            placeId: place.id,
+                                            mediaId: item.id,
+                                          })
+                                        }
+                                        style={({ pressed }) => [
+                                          styles.mediaCellPress,
+                                          pressed && styles.pressed,
+                                        ]}
+                                      >
+                                        <View style={styles.mediaFrame}>
+                                          <MediaThumb
+                                            item={item}
+                                            placeTitle={place.title}
+                                            photoTestId={`album-photo-image-${place.id}-${itemIndex}`}
+                                            videoTileTestId={`album-video-tile-${place.id}-${itemIndex}`}
+                                            videoBadgeTestId={`album-video-badge-${place.id}-${itemIndex}`}
+                                            index={itemIndex}
+                                          />
+                                        </View>
+                                        {item.caption ? (
+                                          <Text
+                                            testID={`album-media-caption-${place.id}-${itemIndex}`}
+                                            style={[styles.caption, { color: theme.muted }]}
+                                            numberOfLines={2}
+                                          >
+                                            {item.caption}
+                                          </Text>
+                                        ) : null}
+                                      </Pressable>
+                                      <Pressable
+                                        testID={`album-media-highlight-${place.id}-${itemIndex}`}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={
+                                          item.isHighlight
+                                            ? 'Remove from highlights'
+                                            : 'Mark as highlight'
+                                        }
+                                        accessibilityState={{ selected: Boolean(item.isHighlight) }}
+                                        onPress={() => handleToggleHighlight(item.id)}
+                                        hitSlop={6}
+                                        style={({ pressed }) => [
+                                          styles.highlightBadgeButton,
+                                          item.isHighlight && styles.highlightBadgeButtonActive,
+                                          pressed && styles.pressed,
+                                        ]}
+                                      >
+                                        <MaterialIcons
+                                          name={item.isHighlight ? 'star' : 'star-border'}
+                                          size={15}
+                                          color={Latte.white}
                                         />
-                                      </View>
-                                      {item.caption ? (
-                                        <Text
-                                          testID={`album-media-caption-${place.id}-${itemIndex}`}
-                                          style={[styles.caption, { color: theme.muted }]}
-                                          numberOfLines={2}
-                                        >
-                                          {item.caption}
-                                        </Text>
-                                      ) : null}
-                                    </Pressable>
-                                    <Pressable
-                                      testID={`album-media-highlight-${place.id}-${itemIndex}`}
-                                      accessibilityRole="button"
-                                      accessibilityLabel={
-                                        item.isHighlight
-                                          ? 'Remove from highlights'
-                                          : 'Mark as highlight'
-                                      }
-                                      accessibilityState={{ selected: Boolean(item.isHighlight) }}
-                                      onPress={() => handleToggleHighlight(item.id)}
-                                      hitSlop={6}
-                                      style={({ pressed }) => [
-                                        styles.highlightBadgeButton,
-                                        item.isHighlight && styles.highlightBadgeButtonActive,
-                                        pressed && styles.pressed,
-                                      ]}
-                                    >
-                                      <MaterialIcons
-                                        name={item.isHighlight ? 'star' : 'star-border'}
-                                        size={15}
-                                        color={Latte.white}
-                                      />
-                                    </Pressable>
-                                  </View>
-                                );
-                              })}
-                              {Array.from({ length: columns - row.length }).map((_, spacerIdx) => (
-                                <View key={`spacer-${spacerIdx}`} style={styles.mediaCellSpacer} />
-                              ))}
-                            </View>
-                          ))}
+                                      </Pressable>
+                                    </View>
+                                  );
+                                })}
+                                {spacers.map((spacerKey) => (
+                                  <View key={spacerKey} style={styles.mediaCellSpacer} />
+                                ))}
+                              </View>
+                            );
+                          })}
                         </View>
                       </View>
                     );

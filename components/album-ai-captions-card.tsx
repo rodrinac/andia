@@ -198,7 +198,7 @@ export function AlbumAiCaptionsCard({ trip, places, isDesktop = false }: AlbumAi
               <View style={styles.slidesBlock}>
                 <Text style={styles.sectionLabel}>Slide Captions</Text>
                 {captions.slideCaptions.slice(0, 8).map((slide, index) => (
-                  <View key={`${slide.stopTitle}-${index}`} style={styles.slideRow}>
+                  <View key={`${slide.stopTitle}-${slide.caption}`} style={styles.slideRow}>
                     <Text style={styles.slideIndex}>{String(index + 1).padStart(2, '0')}</Text>
                     <Text style={styles.slideText}>
                       <Text style={styles.slideStop}>{slide.stopTitle}: </Text>

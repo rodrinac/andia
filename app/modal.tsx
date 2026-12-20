@@ -58,12 +58,13 @@ export default function AddPlaceModal() {
     ? state.places.find((p) => p.id === params.placeId)
     : undefined;
 
-  const defaultDate = activeTrip?.startDate ?? new Date().toISOString().split('T')[0];
   const locationRef = useRef<LocationFieldHandle>(null);
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<PlaceCategory>('attraction');
-  const [date, setDate] = useState(defaultDate);
+  const [date, setDate] = useState(
+    () => activeTrip?.startDate ?? new Date().toISOString().split('T')[0],
+  );
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const tripCities = Array.from(

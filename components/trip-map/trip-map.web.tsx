@@ -1,18 +1,11 @@
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ComponentRef,
-} from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { zoomForRegion, type MapRegion, type TripMapPin } from '@/utils/map-viewport';
 import { pinMarkerHtml } from '@/utils/pin-marker';
 
 import { TripMapFrame } from './trip-map-frame';
-import type { TripMapHandle, TripMapProps } from './types';
+import type { TripMapProps } from './types';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ANDIA_CSS_ID = 'andia-map-css';
@@ -110,20 +103,18 @@ function writeCenter(host: HTMLElement, map: LeafletMap, label: string) {
  * Web TripMap. Leaflet draws the tiles; pins and the stop list are local
  * data, so they stay visible when the tile server can't be reached.
  */
-export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  {
-    pins,
-    region,
-    recenterRegion,
-    recenterLabel,
-    regionLabel,
-    floatingCard,
-    emptyMessage,
-    onClearFilters,
-    onPinPress,
-  },
+export function TripMap({
+  pins,
+  region,
+  recenterRegion,
+  recenterLabel,
+  regionLabel,
+  floatingCard,
+  emptyMessage,
+  onClearFilters,
+  onPinPress,
   ref,
-) {
+}: TripMapProps) {
   const slotRef = useRef<ComponentRef<typeof View> | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const pinsRef = useRef(pins);
@@ -304,7 +295,7 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       <View ref={slotRef} nativeID="andia-trip-map-slot" style={styles.canvas} />
     </TripMapFrame>
   );
-});
+}
 
 const styles = StyleSheet.create({
   canvas: {

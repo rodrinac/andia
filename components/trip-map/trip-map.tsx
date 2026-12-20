@@ -1,12 +1,12 @@
 import { AppleMaps, GoogleMaps } from 'expo-maps';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { zoomForRegion, type MapRegion } from '@/utils/map-viewport';
 import { appleMarkerSymbol, pinCallout } from '@/utils/pin-marker';
 
 import { TripMapFrame } from './trip-map-frame';
-import type { TripMapHandle, TripMapProps } from './types';
+import type { TripMapProps } from './types';
 import { iconForPin, usePinIcons } from './use-pin-icons';
 
 function cameraFor(region: MapRegion) {
@@ -23,20 +23,18 @@ function cameraFor(region: MapRegion) {
  * Native TripMap. iOS uses Apple Maps and Android uses Google Maps,
  * both through expo-maps. The public props stay the same as the web file.
  */
-export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
-  {
-    pins,
-    region,
-    recenterRegion,
-    recenterLabel,
-    regionLabel,
-    floatingCard,
-    emptyMessage,
-    onClearFilters,
-    onPinPress,
-  },
+export function TripMap({
+  pins,
+  region,
+  recenterRegion,
+  recenterLabel,
+  regionLabel,
+  floatingCard,
+  emptyMessage,
+  onClearFilters,
+  onPinPress,
   ref,
-) {
+}: TripMapProps) {
   const icons = usePinIcons();
   const appleRef = useRef<AppleMaps.MapView | null>(null);
   const googleRef = useRef<GoogleMaps.MapView | null>(null);
@@ -180,7 +178,7 @@ export const TripMap = forwardRef<TripMapHandle, TripMapProps>(function TripMap(
       </View>
     </TripMapFrame>
   );
-});
+}
 
 const styles = StyleSheet.create({
   canvas: {

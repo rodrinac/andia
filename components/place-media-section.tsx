@@ -270,7 +270,7 @@ export function PlaceMediaSection({
             {[orderedMedia.slice(0, 2), orderedMedia.slice(2, 4)]
               .filter((row) => row.length > 0)
               .map((row, rowIndex) => (
-                <View key={rowIndex} style={styles.gridRow}>
+                <View key={row.map((item) => item.id).join('-')} style={styles.gridRow}>
                   {row.map((item, colIndex) => {
                     const index = rowIndex * 2 + colIndex;
                     return (

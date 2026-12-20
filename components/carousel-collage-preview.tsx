@@ -278,8 +278,11 @@ export function CarouselCollagePreview({
     const rows = buildGridCollageRows(group.items.length);
     return (
       <View testID={`carousel-preview-grid-${group.id}`} style={styles.collageBoard}>
-        {rows.map((rowIndices, rowIdx) => (
-          <View key={`grid-row-${rowIdx}`} style={styles.collageRow}>
+        {rows.map((rowIndices) => (
+          <View
+            key={`grid-row-${rowIndices.map((idx) => group.items[idx]?.media.id ?? idx).join('-')}`}
+            style={styles.collageRow}
+          >
             {rowIndices.map((slideIdx) => {
               const entry = group.items[slideIdx];
               if (!entry) return null;
@@ -305,7 +308,7 @@ export function CarouselCollagePreview({
   const bands = buildEditorialCollageBands(group.items.length);
   return (
     <View testID={`carousel-preview-editorial-${group.id}`} style={styles.collageBoard}>
-      {bands.map((band, bandIdx) => {
+      {bands.map((band) => {
         if (band.type === 'hero-split') {
           const heroEntry = group.items[band.hero];
           const sideTop = group.items[band.side[0]];
@@ -313,7 +316,10 @@ export function CarouselCollagePreview({
           if (!heroEntry || !sideTop || !sideBottom) return null;
 
           return (
-            <View key={`band-hero-${bandIdx}`} style={styles.heroSplitBand}>
+            <View
+              key={`band-hero-${heroEntry.media.id}-${sideTop.media.id}-${sideBottom.media.id}`}
+              style={styles.heroSplitBand}
+            >
               <View style={styles.heroSplitMain}>
                 <CollageTile
                   entry={heroEntry}
@@ -352,7 +358,10 @@ export function CarouselCollagePreview({
 
         const isSingle = band.indices.length === 1;
         return (
-          <View key={`band-row-${bandIdx}`} style={styles.collageRow}>
+          <View
+            key={`band-row-${band.indices.map((idx) => group.items[idx]?.media.id ?? idx).join('-')}`}
+            style={styles.collageRow}
+          >
             {band.indices.map((slideIdx) => {
               const entry = group.items[slideIdx];
               if (!entry) return null;
