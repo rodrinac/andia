@@ -39,10 +39,13 @@ export async function geocodePlace(
   const text = query.trim();
   if (text.length < 2) return undefined;
 
+  if (options.signal?.aborted) return undefined;
+
   const fetchImpl = options.fetchImpl ?? fetch;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 4000);
-  options.signal?.addEventListener('abort', () => controller.abort());
+  const onAbort = () => controller.abort();
+  const timer = setTimeout(onAbort, options.timeoutMs ?? 4000);
+  options.signal?.addEventListener('abort', onAbort, { once: true });
 
   try {
     const params = new URLSearchParams({ q: text, format: 'json', limit: '1' });
@@ -56,6 +59,7 @@ export async function geocodePlace(
     return undefined;
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -71,6 +75,7 @@ export async function geocodeDestinations(
       centers[destination] = existing[destination];
       continue;
     }
+    if (options.signal?.aborted) break;
     const found = await geocodePlace(destination, options);
     if (found) centers[destination] = found;
   }
