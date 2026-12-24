@@ -19,7 +19,7 @@
     "build:web:production": "eas env:exec production \"npx expo export --platform web --clear\" --non-interactive",
     "prebuild:check": "expo prebuild --clean --no-install",
     "lint": "expo lint",
-    "test:unit": "node --experimental-strip-types --test store/trip-state.test.ts utils/album.test.ts utils/andia-api.test.ts utils/export-package.test.ts utils/instagram-carousel.test.ts utils/coordinates.test.ts utils/geocode.test.ts utils/media-picker.test.ts utils/media-storage.test.ts utils/next-stop.test.ts utils/map-viewport.test.ts utils/map-camera.test.ts utils/map-filters.test.ts utils/media-gallery.test.ts utils/pin-marker.test.ts utils/stop-order.test.ts",
+    "test:unit": "node --experimental-strip-types --test \"store/*.test.ts\" \"utils/*.test.ts\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:e2e:web": "playwright test",
