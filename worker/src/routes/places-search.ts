@@ -1,4 +1,4 @@
-import { applyCorsHeaders, jsonResponse, logError } from '../http.ts';
+import { applyCorsHeaders, applySecurityHeaders, jsonResponse, logError } from '../http.ts';
 import { checkRateLimit, GENERAL_RATE_LIMIT_PERIOD_SECONDS } from '../rate-limit.ts';
 import type { PlaceSearchResult, WorkerCache, WorkerDeps, WorkerRuntimeEnv } from '../types.ts';
 
@@ -163,6 +163,7 @@ export async function handlePlacesSearch(
     const cached = await cache.match(cacheKey);
     if (cached) {
       const headers = new Headers(cached.headers);
+      applySecurityHeaders(headers);
       applyCorsHeaders(headers, corsOrigin);
       headers.set('X-Andia-Cache', 'HIT');
       return new Response(cached.body, {
@@ -257,13 +258,13 @@ export async function handlePlacesSearch(
   );
 
   if (cache) {
-    const cacheCopy = new Response(JSON.stringify({ results }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': PLACES_CACHE_CONTROL,
+    const cacheCopy = jsonResponse(
+      { results },
+      {
+        status: 200,
+        cacheControl: PLACES_CACHE_CONTROL,
       },
-    });
+    );
     ctx.waitUntil(cache.put(cacheKey, cacheCopy));
   }
 

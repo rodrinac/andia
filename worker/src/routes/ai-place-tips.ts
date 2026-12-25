@@ -1,4 +1,10 @@
-import { applyCorsHeaders, jsonResponse, logError, readBoundedJsonBody } from '../http.ts';
+import {
+  applyCorsHeaders,
+  applySecurityHeaders,
+  jsonResponse,
+  logError,
+  readBoundedJsonBody,
+} from '../http.ts';
 import {
   AI_RATE_LIMIT_PERIOD_SECONDS,
   checkRateLimit,
@@ -149,6 +155,7 @@ export async function handleAiPlaceTips(
     const cached = await cache.match(cacheKey);
     if (cached) {
       const headers = new Headers(cached.headers);
+      applySecurityHeaders(headers);
       applyCorsHeaders(headers, corsOrigin);
       headers.set('X-Andia-Cache', 'HIT');
       return new Response(cached.body, {
@@ -239,12 +246,9 @@ export async function handleAiPlaceTips(
 
   if (cache) {
     const cachedPayload: PlaceTipsResponse = { ...tips, cached: true };
-    const cacheCopy = new Response(JSON.stringify(cachedPayload), {
+    const cacheCopy = jsonResponse(cachedPayload, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': TIPS_CACHE_CONTROL,
-      },
+      cacheControl: TIPS_CACHE_CONTROL,
     });
     ctx.waitUntil(cache.put(cacheKey, cacheCopy));
   }

@@ -2,12 +2,26 @@ export const ALLOWED_METHODS = 'GET, POST, OPTIONS';
 export const ALLOWED_HEADERS = 'Content-Type';
 export const MAX_PREFLIGHT_AGE = '86400';
 
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
 export function resolveCorsOrigin(configuredOrigin: string | undefined): string | null {
   const trimmed = configuredOrigin?.trim();
   if (!trimmed || trimmed === '*' || trimmed.includes(',')) {
     return null;
   }
   return trimmed;
+}
+
+export function applySecurityHeaders(headers: Headers): void {
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(key, value);
+  }
 }
 
 export function applyCorsHeaders(headers: Headers, corsOrigin: string | null): void {
@@ -18,6 +32,7 @@ export function applyCorsHeaders(headers: Headers, corsOrigin: string | null): v
 
 export function preflightResponse(corsOrigin: string | null): Response {
   const headers = new Headers();
+  applySecurityHeaders(headers);
   applyCorsHeaders(headers, corsOrigin);
   headers.set('Access-Control-Allow-Methods', ALLOWED_METHODS);
   headers.set('Access-Control-Allow-Headers', ALLOWED_HEADERS);
@@ -38,6 +53,7 @@ export function jsonResponse(
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': init.cacheControl ?? 'no-store',
   });
+  applySecurityHeaders(headers);
   applyCorsHeaders(headers, init.corsOrigin ?? null);
   if (init.extraHeaders) {
     for (const [key, value] of Object.entries(init.extraHeaders)) {
