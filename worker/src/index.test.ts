@@ -57,8 +57,19 @@ function createEnv(overrides: Partial<WorkerRuntimeEnv> = {}): WorkerRuntimeEnv 
   };
 }
 
+function assertSecurityHeaders(res: Response): void {
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(res.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
+  assert.equal(
+    res.headers.get('content-security-policy'),
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+}
+
 describe('andia worker', () => {
-  it('serves GET /health with exact CORS headers', async () => {
+  it('serves GET /health with exact CORS and baseline security headers', async () => {
     const { ctx } = createContext();
     const res = await handleRequest(
       new Request('https://andia.workers.dev/health'),
@@ -68,10 +79,11 @@ describe('andia worker', () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('access-control-allow-origin'), 'https://andia.expo.app');
     assert.equal(res.headers.get('vary'), 'Origin');
+    assertSecurityHeaders(res);
     assert.deepEqual(await res.json(), { status: 'ok', version: '1.0.0' });
   });
 
-  it('rejects POST /health with 405 and path traversal with 400', async () => {
+  it('rejects POST /health with 405, unknown routes with 404, and path traversal with 400', async () => {
     const { ctx } = createContext();
     const env = createEnv();
 
@@ -81,6 +93,15 @@ describe('andia worker', () => {
       ctx,
     );
     assert.equal(methodRes.status, 405);
+    assertSecurityHeaders(methodRes);
+
+    const notFoundRes = await handleRequest(
+      new Request('https://andia.workers.dev/api/unknown'),
+      env,
+      ctx,
+    );
+    assert.equal(notFoundRes.status, 404);
+    assertSecurityHeaders(notFoundRes);
 
     const traversalRes = await handleRequest(
       new Request('https://andia.workers.dev/api/..%2f..%2fetc/passwd'),
@@ -88,9 +109,10 @@ describe('andia worker', () => {
       ctx,
     );
     assert.equal(traversalRes.status, 400);
+    assertSecurityHeaders(traversalRes);
   });
 
-  it('handles OPTIONS preflight requests', async () => {
+  it('handles OPTIONS preflight requests with baseline security headers', async () => {
     const { ctx } = createContext();
     const res = await handleRequest(
       new Request('https://andia.workers.dev/api/places/search', { method: 'OPTIONS' }),
@@ -101,6 +123,7 @@ describe('andia worker', () => {
     assert.equal(res.headers.get('access-control-allow-origin'), 'https://andia.expo.app');
     assert.equal(res.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
     assert.equal(res.headers.get('access-control-allow-headers'), 'Content-Type');
+    assertSecurityHeaders(res);
   });
 
   it('validates, normalizes, and caches GET /api/places/search', async () => {
@@ -142,6 +165,7 @@ describe('andia worker', () => {
       deps,
     );
     assert.equal(badQuery.status, 400);
+    assertSecurityHeaders(badQuery);
 
     const req = () =>
       new Request('https://andia.workers.dev/api/places/search?q=Colosseum&city=Rome', {
@@ -153,15 +177,44 @@ describe('andia worker', () => {
     assert.equal(first.status, 200);
     assert.equal(first.headers.get('cache-control'), 'public, max-age=86400');
     assert.equal(first.headers.get('x-andia-cache'), 'MISS');
+    assert.equal(first.headers.get('access-control-allow-origin'), 'https://andia.expo.app');
+    assertSecurityHeaders(first);
     const firstJson = (await first.json()) as { results: Array<{ name: string; city?: string }> };
     assert.equal(firstJson.results.length, 1);
     assert.equal(firstJson.results[0].name, 'Colosseum');
     assert.equal(firstJson.results[0].city, 'Rome');
 
+    const storedCacheEntry = await cache.match(
+      'https://andia.workers.dev/__cache/places-search?q=colosseum%2C+rome&limit=5',
+    );
+    assert.ok(storedCacheEntry);
+    assertSecurityHeaders(storedCacheEntry);
+    assert.equal(storedCacheEntry.headers.get('access-control-allow-origin'), null);
+
     const second = await handleRequest(req(), env, ctx, deps);
     assert.equal(second.status, 200);
+    assert.equal(second.headers.get('cache-control'), 'public, max-age=86400');
     assert.equal(second.headers.get('x-andia-cache'), 'HIT');
+    assert.equal(second.headers.get('access-control-allow-origin'), 'https://andia.expo.app');
+    assertSecurityHeaders(second);
     assert.equal(upstreamCalls, 1);
+
+    // Pre-existing edge cache entries created without security headers still get hardened on HIT.
+    const legacyCache = createMemoryCache();
+    await legacyCache.put(
+      'https://andia.workers.dev/__cache/places-search?q=colosseum%2C+rome&limit=5',
+      new Response(JSON.stringify({ results: firstJson.results }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      }),
+    );
+    const legacyHit = await handleRequest(req(), env, ctx, { ...deps, cache: legacyCache });
+    assert.equal(legacyHit.status, 200);
+    assert.equal(legacyHit.headers.get('x-andia-cache'), 'HIT');
+    assertSecurityHeaders(legacyHit);
   });
 
   it('returns cached AI place tips and fails closed with 503 if AI_RATE_LIMITER is missing', async () => {
@@ -204,16 +257,19 @@ describe('andia worker', () => {
     await Promise.all(pending);
     assert.equal(first.status, 200);
     assert.equal(first.headers.get('x-andia-cache'), 'MISS');
+    assertSecurityHeaders(first);
     assert.equal(aiCalls, 1);
 
     const second = await handleRequest(makeReq(), env, ctx, { cache });
     assert.equal(second.status, 200);
     assert.equal(second.headers.get('x-andia-cache'), 'HIT');
+    assertSecurityHeaders(second);
     assert.equal(aiCalls, 1);
 
     const unboundEnv = createEnv({ AI_RATE_LIMITER: undefined });
     const failClosed = await handleRequest(makeReq(), unboundEnv, ctx);
     assert.equal(failClosed.status, 503);
+    assertSecurityHeaders(failClosed);
   });
 
   it('returns 429 with Retry-After when AI_RATE_LIMITER blocks a request', async () => {
@@ -241,6 +297,7 @@ describe('andia worker', () => {
     );
     assert.equal(res.status, 429);
     assert.equal(res.headers.get('retry-after'), '60');
+    assertSecurityHeaders(res);
     const body = (await res.json()) as { parameters?: { retry_after?: number } };
     assert.equal(body.parameters?.retry_after, 60);
   });
@@ -279,6 +336,7 @@ describe('andia worker', () => {
     );
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('cache-control'), 'no-store');
+    assertSecurityHeaders(res);
     const body = (await res.json()) as { albumTitle: string; hashtags: string[] };
     assert.equal(body.albumTitle, 'Sunlit Rome & Naples');
     assert.deepEqual(body.hashtags, ['#RomeTrip', '#NaplesItaly']);
