@@ -18,6 +18,16 @@ adb wait-for-device
 adb shell settings put global hide_error_dialogs 1
 adb install -r "$expo_apk"
 adb shell pm clear host.exp.exponent
+adb shell pm grant host.exp.exponent android.permission.READ_MEDIA_IMAGES || true
+adb shell pm grant host.exp.exponent android.permission.READ_MEDIA_VIDEO || true
+
+# Seed a valid 1x1 PNG in MediaStore so the media-persistence Maestro flow can pick a real photo.
+test_photo="$android_artifacts/andia-test-photo.png"
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$test_photo"
+adb push "$test_photo" /sdcard/Pictures/andia-test-photo.png
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/andia-test-photo.png >/dev/null 2>&1 || true
+adb shell content call --uri content://media/external --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+
 metro_port="${ANDIA_E2E_PORT:-8081}"
 adb reverse "tcp:$metro_port" "tcp:$metro_port"
 
@@ -52,3 +62,4 @@ project_url="exp://127.0.0.1:$metro_port?__expo_disable_fab=1"
 adb shell am start -W -a android.intent.action.VIEW \
   -d "$project_url" host.exp.exponent
 maestro test -e "EXPO_PROJECT_URL=$project_url" .maestro/flows/onboarding.yaml
+maestro test -e "EXPO_PROJECT_URL=$project_url" .maestro/flows/media-persistence.yaml
