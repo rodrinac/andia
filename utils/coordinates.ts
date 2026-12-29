@@ -7,6 +7,7 @@ const LABELED = new RegExp(
   'i',
 );
 const AT = new RegExp(`@(${NUMBER}),(${NUMBER})`);
+const OSM_HASH = new RegExp(`#map=\\d+(?:\\.\\d+)?/(${NUMBER})/(${NUMBER})`, 'i');
 const PLACE_DATA = new RegExp(`!3d(${NUMBER})!4d(${NUMBER})`, 'g');
 const GEO = new RegExp(`^geo:(${NUMBER}),(${NUMBER})`, 'i');
 
@@ -22,10 +23,11 @@ function pair(latitudeRaw: string, longitudeRaw: string): Coordinates | null {
 }
 
 function formatAxis(value: number): string {
-  return value
+  const formatted = value
     .toFixed(6)
     .replace(/(\.\d*?)0+$/, '$1')
     .replace(/\.$/, '');
+  return formatted === '-0' ? '0' : formatted;
 }
 
 /** `41.89021, 12.492231` — stable enough to paste back into the location field. */
@@ -49,6 +51,11 @@ function parseLatLngText(input: string): Coordinates | null {
   return null;
 }
 
+function isOsmHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'openstreetmap.org' || host === 'www.openstreetmap.org';
+}
+
 function isMapHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
   return (
@@ -56,7 +63,8 @@ function isMapHost(hostname: string): boolean {
     host.endsWith('.google.com') ||
     host === 'goo.gl' ||
     host === 'maps.app.goo.gl' ||
-    host === 'maps.apple.com'
+    host === 'maps.apple.com' ||
+    isOsmHost(host)
   );
 }
 
@@ -68,6 +76,20 @@ function parseMapUrl(raw: string): Coordinates | null {
     return null;
   }
   if (!isMapHost(url.hostname)) return null;
+
+  if (isOsmHost(url.hostname)) {
+    const mlat = url.searchParams.get('mlat');
+    const mlon = url.searchParams.get('mlon');
+    if (mlat !== null && mlon !== null) {
+      const picked = pair(mlat, mlon);
+      if (picked) return picked;
+    }
+    const hashMatch = url.hash.match(OSM_HASH);
+    if (hashMatch) {
+      return pair(hashMatch[1], hashMatch[2]);
+    }
+    return null;
+  }
 
   PLACE_DATA.lastIndex = 0;
   const placePins = [...raw.matchAll(PLACE_DATA)];
@@ -106,7 +128,7 @@ function isShortMapLink(raw: string): boolean {
 }
 
 /**
- * Reads a location from `lat, lng` text or a Google Maps link.
+ * Reads a location from `lat, lng` text or a Google, Apple, or OpenStreetMap link.
  * Short `maps.app.goo.gl` links have no coordinates until {@link resolveCoordinates}.
  */
 export function parseCoordinates(input: string): Coordinates | null {
@@ -119,7 +141,7 @@ export function parseCoordinates(input: string): Coordinates | null {
   const urlMatch = trimmed.match(/https?:\/\/\S+/i);
   if (urlMatch) return parseMapUrl(urlMatch[0].replace(/[),.;]+$/, ''));
 
-  if (/^(www\.|maps\.|google\.)/i.test(trimmed)) {
+  if (/^(www\.|maps\.|google\.|openstreetmap\.)/i.test(trimmed)) {
     return parseMapUrl(`https://${trimmed.replace(/[),.;]+$/, '')}`);
   }
 
