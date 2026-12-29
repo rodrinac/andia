@@ -640,6 +640,67 @@ describe('schema versioning and migration', () => {
     assert.equal(serializeTripState(loaded).schemaVersion, 3);
   });
 
+  it('marks persisted blob: URIs unavailable, strips highlights, and prevents re-highlighting until replaced', () => {
+    const raw = {
+      schemaVersion: 2,
+      trips: [makeTrip({ id: 'trip-1' })],
+      activeTripId: 'trip-1',
+      places: [makePlace({ id: 'place-1', tripId: 'trip-1' })],
+      media: [
+        makeMedia({
+          id: 'm-blob',
+          placePinId: 'place-1',
+          uri: 'blob:https://andia.expo.app/expired-1',
+          sortOrder: 0,
+          isHighlight: true,
+          storyOrder: 0,
+        }),
+        makeMedia({
+          id: 'm-ok',
+          placePinId: 'place-1',
+          uri: 'idb://media/trip-1/place-1/m-ok.png',
+          sortOrder: 1,
+          isHighlight: true,
+          storyOrder: 1,
+        }),
+      ],
+    };
+
+    const loaded = normalizeLoadedState(raw);
+    assert.ok(loaded);
+    assert.deepEqual(loaded.media[0], {
+      id: 'm-blob',
+      placePinId: 'place-1',
+      type: 'photo',
+      uri: 'blob:https://andia.expo.app/expired-1',
+      createdAt: loaded.media[0].createdAt,
+      sortOrder: 0,
+      unavailable: true,
+    });
+    assert.equal(loaded.media[1].unavailable, undefined);
+    assert.deepEqual(
+      getTripHighlightMedia(loaded.media, loaded.places, 'trip-1').map((item) => item.id),
+      ['m-ok'],
+    );
+
+    const toggled = tripReducer(loaded, { type: 'TOGGLE_MEDIA_HIGHLIGHT', id: 'm-blob' });
+    assert.equal(toggled, loaded);
+
+    const replaced = tripReducer(loaded, {
+      type: 'UPDATE_MEDIA',
+      media: {
+        ...loaded.media[0],
+        uri: 'idb://media/trip-1/place-1/m-blob-new.png',
+        unavailable: undefined,
+      },
+    });
+    assert.equal(replaced.media.find((item) => item.id === 'm-blob')?.unavailable, undefined);
+    assert.equal(
+      replaced.media.find((item) => item.id === 'm-blob')?.uri,
+      'idb://media/trip-1/place-1/m-blob-new.png',
+    );
+  });
+
   it('rejects invalid schemaVersion or corrupted storage payloads', () => {
     assert.equal(normalizeLoadedState(null), null);
     assert.equal(normalizeLoadedState('corrupt'), null);

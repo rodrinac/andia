@@ -140,6 +140,7 @@ export interface StructuredExportPlan {
   zipFileName: string;
   files: ExportPackageFilePlan[];
   manifest: ExportManifest;
+  skippedUnavailableCount: number;
 }
 
 export interface ZipArchiveEntry {
@@ -270,6 +271,7 @@ export function buildStructuredExportPlan({
 
   let globalOrder = 0;
   let totalStops = 0;
+  let skippedUnavailableCount = 0;
 
   tripDates.forEach((date, dayIdx) => {
     const dayNumber = dayIdx + 1;
@@ -279,10 +281,18 @@ export function buildStructuredExportPlan({
       return;
     }
 
-    const dayFolder = albumDay ? formatDayFolderName(dayNumber) : null;
-    const mediaByPlaceId = new Map(
-      (albumDay?.places ?? []).map((section) => [section.place.id, section.media]),
-    );
+    const mediaByPlaceId = new Map<string, MediaItem[]>();
+    let dayAvailableCount = 0;
+    for (const section of albumDay?.places ?? []) {
+      const availableMedia = section.media.filter((item) => !item.unavailable);
+      skippedUnavailableCount += section.media.length - availableMedia.length;
+      if (availableMedia.length > 0) {
+        mediaByPlaceId.set(section.place.id, availableMedia);
+        dayAvailableCount += availableMedia.length;
+      }
+    }
+
+    const dayFolder = dayAvailableCount > 0 ? formatDayFolderName(dayNumber) : null;
 
     let exportedStopOrder = 0;
     const manifestStops: ExportManifestStop[] = [];
@@ -377,7 +387,7 @@ export function buildStructuredExportPlan({
       dayNumber,
       date,
       folder: dayFolder,
-      mediaCount: albumDay?.mediaCount ?? 0,
+      mediaCount: dayAvailableCount,
       stops: manifestStops,
     });
   });
@@ -412,9 +422,12 @@ export function buildStructuredExportPlan({
       destinations: [...trip.destinations],
     },
     totals: {
-      daysWithMedia: album.days.length,
+      daysWithMedia: manifestDays.filter((day) => day.mediaCount > 0).length,
       stops: totalStops,
-      stopsWithMedia: album.totalPlacesWithMedia,
+      stopsWithMedia: manifestDays.reduce(
+        (sum, day) => sum + day.stops.filter((stop) => stop.mediaCount > 0).length,
+        0,
+      ),
       media: files.length,
       highlights: storyHighlights.length,
       missingFiles: 0,
@@ -429,6 +442,7 @@ export function buildStructuredExportPlan({
     zipFileName,
     files,
     manifest,
+    skippedUnavailableCount,
   };
 }
 

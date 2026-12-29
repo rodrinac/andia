@@ -29,6 +29,7 @@ export interface ShareStructuredTripExportResult {
   packageName: string;
   exportedMediaCount: number;
   missingMediaCount: number;
+  skippedUnavailableCount: number;
   manifest: ExportManifest;
   delivery: 'native-share' | 'web-share' | 'web-download';
 }
@@ -200,6 +201,11 @@ export async function exportAndShareTripPackage({
 }): Promise<ShareStructuredTripExportResult> {
   const plan = buildStructuredExportPlan({ trip, places, media, exportedAt });
   if (plan.files.length === 0) {
+    if (plan.skippedUnavailableCount > 0) {
+      throw new Error(
+        'All media items in this album are unavailable. Re-add missing photos or videos before exporting.',
+      );
+    }
     throw new Error('Add at least one photo or video before exporting this album.');
   }
 
@@ -257,6 +263,7 @@ export async function exportAndShareTripPackage({
     packageName: plan.packageName,
     exportedMediaCount: archiveEntries.length,
     missingMediaCount: missingFiles.length,
+    skippedUnavailableCount: plan.skippedUnavailableCount,
     manifest: finalManifest,
     delivery,
   };

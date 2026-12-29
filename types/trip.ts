@@ -46,6 +46,8 @@ export interface MediaItem {
   sortOrder: number;
   isHighlight?: boolean;
   storyOrder?: number;
+  /** True when the underlying media file is missing (e.g. an expired web `blob:` URI from an older build). */
+  unavailable?: boolean;
 }
 
 export const CATEGORY_CONFIG: Record<

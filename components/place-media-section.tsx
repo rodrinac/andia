@@ -19,6 +19,7 @@ import {
 } from '@/utils/media-picker';
 import { moveMediaId, sortMediaForGallery } from '@/utils/media-gallery';
 import { mediaStorageAdapter, supportsDurableMedia } from '@/utils/media-file-system';
+import { pickAndPersistReplacementMedia } from '@/utils/media-replace';
 import {
   getPersistenceFailureMessage,
   persistMediaFiles,
@@ -26,7 +27,7 @@ import {
 } from '@/utils/media-storage';
 
 import { MediaViewer } from './media-viewer';
-import { ResolvedMediaImage } from './resolved-media-image';
+import { ResolvedMediaImage, UnavailableMediaPlaceholder } from './resolved-media-image';
 
 interface PlaceMediaSectionProps {
   tripId: string;
@@ -54,7 +55,39 @@ export function PlaceMediaSection({
   const [isPicking, setIsPicking] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<MediaFeedback | null>(null);
+  const [failedMediaKeys, setFailedMediaKeys] = useState<Record<string, true>>({});
   const pickingLockRef = useRef(false);
+
+  function markMediaUnavailable(item: MediaItem) {
+    const key = `${item.id}:${item.uri}`;
+    setFailedMediaKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }
+
+  async function handleReadd(item: MediaItem) {
+    if (pickingLockRef.current) return;
+    pickingLockRef.current = true;
+    setIsPicking(true);
+    setFeedback(null);
+
+    try {
+      const result = await pickAndPersistReplacementMedia({
+        tripId,
+        placePinId: placeId,
+        item,
+      });
+      if (result.kind === 'replaced') {
+        onUpdateMedia(result.item);
+        if (result.failedToStore) {
+          setFeedback({ tone: 'error', message: getPersistenceFailureMessage(1) });
+        }
+      } else if (result.kind === 'feedback') {
+        setFeedback(result.feedback);
+      }
+    } finally {
+      pickingLockRef.current = false;
+      setIsPicking(false);
+    }
+  }
 
   const orderedMedia = sortMediaForGallery(media);
   const remaining = remainingMediaSlots(media.length, MAX_MEDIA_PER_PLACE);
@@ -268,60 +301,74 @@ export function PlaceMediaSection({
                 <View key={row.map((item) => item.id).join('-')} style={styles.gridRow}>
                   {row.map((item, colIndex) => {
                     const index = rowIndex * 2 + colIndex;
+                    const isUnavailable =
+                      Boolean(item.unavailable) ||
+                      Boolean(failedMediaKeys[`${item.id}:${item.uri}`]);
                     return (
                       <View key={item.id} style={styles.tile}>
-                        <Pressable
-                          testID={`media-item-${index}`}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Open ${item.type === 'video' ? 'video' : 'photo'} ${index + 1} of ${media.length}`}
-                          onPress={() => setViewerId(item.id)}
-                          style={({ pressed }) => [
-                            styles.tilePress,
-                            pressed && styles.actionButtonPressed,
-                          ]}
-                        >
-                          {item.type === 'video' ? (
-                            <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
+                        {isUnavailable ? (
+                          <UnavailableMediaPlaceholder
+                            variant="tile"
+                            onRemove={() => handleRemove(item.id)}
+                            onReadd={() => void handleReadd(item)}
+                          />
+                        ) : (
+                          <>
+                            <Pressable
+                              testID={`media-item-${index}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Open ${item.type === 'video' ? 'video' : 'photo'} ${index + 1} of ${media.length}`}
+                              onPress={() => setViewerId(item.id)}
+                              style={({ pressed }) => [
+                                styles.tilePress,
+                                pressed && styles.actionButtonPressed,
+                              ]}
+                            >
+                              {item.type === 'video' ? (
+                                <View testID={`media-video-tile-${index}`} style={styles.videoTile}>
+                                  <MaterialIcons
+                                    name="play-circle-outline"
+                                    size={34}
+                                    color={Latte.white}
+                                  />
+                                  <View testID="media-video-badge" style={styles.videoBadge}>
+                                    <MaterialIcons name="videocam" size={12} color={Latte.white} />
+                                    <Text style={styles.videoBadgeText}>Video</Text>
+                                  </View>
+                                </View>
+                              ) : (
+                                <ResolvedMediaImage
+                                  uri={item.uri}
+                                  style={styles.photoImage}
+                                  contentFit="cover"
+                                  accessibilityLabel={`Photo ${index + 1}`}
+                                  onUnavailable={() => markMediaUnavailable(item)}
+                                />
+                              )}
+                            </Pressable>
+                            <Pressable
+                              testID={`media-highlight-toggle-${index}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                item.isHighlight ? 'Remove from highlights' : 'Mark as highlight'
+                              }
+                              accessibilityState={{ selected: Boolean(item.isHighlight) }}
+                              onPress={() => onToggleHighlight(item.id)}
+                              hitSlop={6}
+                              style={({ pressed }) => [
+                                styles.highlightToggle,
+                                item.isHighlight && styles.highlightToggleActive,
+                                pressed && styles.actionButtonPressed,
+                              ]}
+                            >
                               <MaterialIcons
-                                name="play-circle-outline"
-                                size={34}
+                                name={item.isHighlight ? 'star' : 'star-border'}
+                                size={15}
                                 color={Latte.white}
                               />
-                              <View testID="media-video-badge" style={styles.videoBadge}>
-                                <MaterialIcons name="videocam" size={12} color={Latte.white} />
-                                <Text style={styles.videoBadgeText}>Video</Text>
-                              </View>
-                            </View>
-                          ) : (
-                            <ResolvedMediaImage
-                              uri={item.uri}
-                              style={styles.photoImage}
-                              contentFit="cover"
-                              accessibilityLabel={`Photo ${index + 1}`}
-                            />
-                          )}
-                        </Pressable>
-                        <Pressable
-                          testID={`media-highlight-toggle-${index}`}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            item.isHighlight ? 'Remove from highlights' : 'Mark as highlight'
-                          }
-                          accessibilityState={{ selected: Boolean(item.isHighlight) }}
-                          onPress={() => onToggleHighlight(item.id)}
-                          hitSlop={6}
-                          style={({ pressed }) => [
-                            styles.highlightToggle,
-                            item.isHighlight && styles.highlightToggleActive,
-                            pressed && styles.actionButtonPressed,
-                          ]}
-                        >
-                          <MaterialIcons
-                            name={item.isHighlight ? 'star' : 'star-border'}
-                            size={15}
-                            color={Latte.white}
-                          />
-                        </Pressable>
+                            </Pressable>
+                          </>
+                        )}
                       </View>
                     );
                   })}
@@ -412,6 +459,7 @@ export function PlaceMediaSection({
         onUpdateCaption={handleCaption}
         onMove={handleMove}
         onRemove={handleRemove}
+        onReadd={(target) => void handleReadd(target)}
         onToggleHighlight={onToggleHighlight}
       />
 

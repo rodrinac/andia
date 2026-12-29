@@ -65,6 +65,7 @@ function CollageTile({
       ) : (
         <ResolvedMediaImage
           uri={media.uri}
+          unavailable={media.unavailable}
           style={styles.tileImage}
           contentFit="cover"
           accessibilityLabel={media.caption || `${place.title} slide ${slideIndex + 1}`}
@@ -138,6 +139,7 @@ export function CarouselCollagePreview({
             ) : (
               <ResolvedMediaImage
                 uri={activeEntry.media.uri}
+                unavailable={activeEntry.media.unavailable}
                 style={styles.tileImage}
                 contentFit="cover"
                 accessibilityLabel={activeImageLabel}
