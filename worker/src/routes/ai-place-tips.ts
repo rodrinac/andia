@@ -10,7 +10,13 @@ import {
   checkRateLimit,
   GENERAL_RATE_LIMIT_PERIOD_SECONDS,
 } from '../rate-limit.ts';
-import type { PlaceTipsRequest, PlaceTipsResponse, WorkerCache, WorkerDeps } from '../types.ts';
+import type {
+  PlaceTipsRequest,
+  PlaceTipsResponse,
+  WorkerCache,
+  WorkerDeps,
+  WorkerRuntimeEnv,
+} from '../types.ts';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const TIPS_CACHE_CONTROL = 'public, max-age=86400';
@@ -118,7 +124,7 @@ function readNonEmptyString(value: unknown): string | null {
 export async function handleAiPlaceTips(
   request: Request,
   url: URL,
-  env: Env,
+  env: WorkerRuntimeEnv,
   ctx: ExecutionContext,
   corsOrigin: string | null,
   deps?: WorkerDeps,

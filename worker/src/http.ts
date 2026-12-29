@@ -1,5 +1,5 @@
-export const ALLOWED_METHODS = 'GET, POST, OPTIONS';
-export const ALLOWED_HEADERS = 'Content-Type';
+export const ALLOWED_METHODS = 'GET, POST, PUT, DELETE, OPTIONS';
+export const ALLOWED_HEADERS = 'Content-Type, Authorization, X-Place-Id';
 export const MAX_PREFLIGHT_AGE = '86400';
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {

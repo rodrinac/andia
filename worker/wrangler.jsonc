@@ -15,7 +15,21 @@
   "ai": {
     "binding": "AI",
   },
-  // Account-wide namespace IDs: 3001/3002 are distinct from cinemaclub (2001/2002).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "andia-shared",
+      "database_id": "71765daf-af21-4e53-9b1c-6c485b891d64",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "andia-media",
+    },
+  ],
+  // Account-wide namespace IDs: 3001-3003 are distinct from cinemaclub (2001/2002).
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
@@ -26,6 +40,11 @@
       "name": "AI_RATE_LIMITER",
       "namespace_id": "3002",
       "simple": { "limit": 10, "period": 60 },
+    },
+    {
+      "name": "UPLOAD_RATE_LIMITER",
+      "namespace_id": "3003",
+      "simple": { "limit": 30, "period": 60 },
     },
   ],
   "observability": {
