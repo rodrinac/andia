@@ -149,7 +149,10 @@ Then run:
 
 ```bash
 npm run test:e2e:android
+npm run test:e2e:android:media
 ```
+
+`.maestro/flows/media-persistence.yaml` attaches a photo to a stop, kills and relaunches Expo Go without clearing state, and verifies the photo stays attached (requires at least one image in the emulator gallery, which `scripts/test-e2e-android.sh` seeds automatically in CI).
 
 ### CI
 

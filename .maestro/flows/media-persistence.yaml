@@ -1,0 +1,97 @@
+appId: host.exp.exponent
+---
+# Media persistence flow: attach a photo, kill Expo Go, relaunch, verify photo persists.
+
+- runFlow:
+    when:
+      visible: 'Where do You Wanna Go\?'
+    commands:
+      - tapOn: 'Rome'
+      - inputText: 'Rome'
+      - hideKeyboard
+      - tapOn: 'Create Trip'
+      - extendedWaitUntil:
+          visible:
+            id: 'add-stop-fab'
+          timeout: 30000
+      - tapOn:
+          id: 'add-stop-fab'
+      - extendedWaitUntil:
+          visible: 'Name'
+          timeout: 30000
+      - tapOn:
+          id: 'place-name-input'
+      - inputText: 'Colosseum'
+      - hideKeyboard
+      - tapOn:
+          id: 'save-button'
+
+- extendedWaitUntil:
+    visible: 'Colosseum'
+    timeout: 60000
+- tapOn: 'Colosseum'
+- extendedWaitUntil:
+    visible:
+      id: 'place-screen'
+    timeout: 30000
+
+- scrollUntilVisible:
+    element:
+      id: 'media-gallery-button'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'media-gallery-button'
+
+# Handle Android runtime permission dialog if the device did not pre-grant access.
+- tapOn:
+    text: 'Allow all'
+    optional: true
+- tapOn:
+    text: 'Allow'
+    optional: true
+
+# Select the seeded photo from the Android Photo Picker.
+- extendedWaitUntil:
+    visible:
+      id: '.*icon_thumbnail'
+    timeout: 30000
+- tapOn:
+    id: '.*icon_thumbnail'
+    index: 0
+- tapOn:
+    id: '.*button_add'
+    optional: true
+- tapOn:
+    text: 'Add.*'
+    optional: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'media-item-0'
+    timeout: 30000
+- assertVisible: '1 / 4'
+
+# Kill Expo Go and relaunch without clearing state to verify durable storage survives restarts.
+- stopApp: host.exp.exponent
+- launchApp:
+    appId: host.exp.exponent
+    clearState: false
+- openLink: "${typeof EXPO_PROJECT_URL === 'undefined' ? 'exp://127.0.0.1:8081' : EXPO_PROJECT_URL}"
+
+- extendedWaitUntil:
+    visible: 'Colosseum'
+    timeout: 120000
+- tapOn: 'Colosseum'
+- extendedWaitUntil:
+    visible:
+      id: 'place-screen'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'media-count-badge'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '1 / 4'
+- assertVisible:
+    id: 'media-item-0'

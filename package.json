@@ -23,7 +23,8 @@
     "format:check": "prettier --check .",
     "test:e2e:web": "playwright test",
     "test:e2e:web:ui": "playwright test --ui",
-    "test:e2e:android": "maestro test .maestro/flows/onboarding.yaml"
+    "test:e2e:android": "maestro test .maestro/flows/onboarding.yaml",
+    "test:e2e:android:media": "maestro test .maestro/flows/media-persistence.yaml"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
