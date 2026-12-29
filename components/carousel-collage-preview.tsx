@@ -1,7 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { ResolvedMediaImage } from '@/components/resolved-media-image';
 
 import { Colors, Fonts, Latte } from '@/constants/theme';
 import type { AlbumHighlightItem } from '@/utils/album';
@@ -62,8 +63,8 @@ function CollageTile({
           </View>
         </View>
       ) : (
-        <Image
-          source={{ uri: media.uri }}
+        <ResolvedMediaImage
+          uri={media.uri}
           style={styles.tileImage}
           contentFit="cover"
           accessibilityLabel={media.caption || `${place.title} slide ${slideIndex + 1}`}
@@ -135,8 +136,8 @@ export function CarouselCollagePreview({
                 </View>
               </View>
             ) : (
-              <Image
-                source={{ uri: activeEntry.media.uri }}
+              <ResolvedMediaImage
+                uri={activeEntry.media.uri}
                 style={styles.tileImage}
                 contentFit="cover"
                 accessibilityLabel={activeImageLabel}

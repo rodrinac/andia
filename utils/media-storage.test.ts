@@ -4,12 +4,19 @@ import { describe, it } from 'node:test';
 
 import type { MediaItem } from '../types/trip.ts';
 import {
-  buildPlaceMediaDirectoryUri,
+  buildIdbMediaUri,
+  buildRelativeMediaPath,
   buildStoredFileName,
+  extractIdbMediaKey,
   getPersistenceFailureMessage,
   inferFileExtension,
+  isEphemeralBlobUri,
+  isIdbMediaUri,
   isManagedMediaUri,
+  isRelativeMediaUri,
+  isSafeRelativeMediaPath,
   joinUri,
+  migrateLegacyAbsoluteMediaUri,
   normalizeDirectoryUri,
   persistMediaFiles,
   removeAllStoredMedia,
@@ -17,8 +24,6 @@ import {
   sanitizePathSegment,
   type MediaStorageAdapter,
 } from './media-storage.ts';
-
-const ROOT = 'file:///data/user/0/app/files/media';
 
 function createItem(overrides: Partial<MediaItem> = {}): MediaItem {
   return {
@@ -34,26 +39,28 @@ function createItem(overrides: Partial<MediaItem> = {}): MediaItem {
 
 interface RecordedAdapter extends MediaStorageAdapter {
   calls: string[];
-  failCopyFor?: string;
-  failEnsure?: boolean;
+  failSaveFor?: string;
+  toStoredUri?: (relativePath: string) => string;
 }
 
-function createAdapter(): RecordedAdapter {
+function createAdapter(
+  toStoredUri: (relativePath: string) => string = (path) => path,
+): RecordedAdapter {
   const adapter: RecordedAdapter = {
     calls: [],
-    ensureDirectory(uri) {
-      if (adapter.failEnsure) throw new Error('ensure failed');
-      adapter.calls.push(`ensure:${uri}`);
+    toStoredUri,
+    async saveMedia(sourceUri, relativePath, mimeType) {
+      if (adapter.failSaveFor && sourceUri === adapter.failSaveFor) {
+        throw new Error('save failed');
+      }
+      adapter.calls.push(`save:${sourceUri}->${relativePath}:${mimeType ?? ''}`);
+      return adapter.toStoredUri ? adapter.toStoredUri(relativePath) : relativePath;
     },
-    copyFile(source, destination) {
-      if (adapter.failCopyFor && source === adapter.failCopyFor) throw new Error('copy failed');
-      adapter.calls.push(`copy:${source}->${destination}`);
+    async deleteMedia(storedUri) {
+      adapter.calls.push(`delete:${storedUri}`);
     },
-    deleteFile(uri) {
-      adapter.calls.push(`delete:${uri}`);
-    },
-    deleteDirectory(uri) {
-      adapter.calls.push(`deleteDir:${uri}`);
+    async clearAll() {
+      adapter.calls.push('clearAll');
     },
   };
   return adapter;
@@ -73,22 +80,84 @@ describe('sanitizePathSegment', () => {
   });
 });
 
-describe('media directory URIs', () => {
-  it('nests one folder per trip and place under the media root', () => {
-    assert.equal(
-      buildPlaceMediaDirectoryUri(`${ROOT}/`, 'trip-rome', 'place-colosseum'),
-      `${ROOT}/trip-rome/place-colosseum/`,
-    );
+describe('media path and URI helpers', () => {
+  it('builds portable relative paths and idb URIs', () => {
+    const relative = buildRelativeMediaPath('trip-rome', 'place-colosseum', 'media-1.jpg');
+    assert.equal(relative, 'media/trip-rome/place-colosseum/media-1.jpg');
+    assert.equal(buildIdbMediaUri(relative), 'idb://media/trip-rome/place-colosseum/media-1.jpg');
+    assert.equal(extractIdbMediaKey('idb://media/trip-rome/place-colosseum/media-1.jpg'), relative);
+    assert.equal(extractIdbMediaKey('idb://../secret.jpg'), null);
+    assert.equal(extractIdbMediaKey(relative), null);
   });
 
   it('normalizes trailing slashes and joins file names', () => {
-    assert.equal(normalizeDirectoryUri(`${ROOT}///`), ROOT);
-    assert.equal(joinUri(`${ROOT}/trip/place/`, 'shot.jpg'), `${ROOT}/trip/place/shot.jpg`);
+    assert.equal(normalizeDirectoryUri('file:///root///'), 'file:///root');
+    assert.equal(
+      joinUri('file:///root/trip/place/', 'shot.jpg'),
+      'file:///root/trip/place/shot.jpg',
+    );
   });
 
   it('builds stored names from the media id and extension', () => {
     assert.equal(buildStoredFileName('1733-abc', '.png'), '1733-abc.png');
     assert.equal(buildStoredFileName('a/b', '.jpg'), 'a_b.jpg');
+  });
+
+  it('validates safe relative media paths and rejects traversal', () => {
+    assert.equal(isSafeRelativeMediaPath('media/trip-1/place-1/a.jpg'), true);
+    assert.equal(isSafeRelativeMediaPath('media/trip-1/../secret.jpg'), false);
+    assert.equal(isSafeRelativeMediaPath('media/./a.jpg'), false);
+    assert.equal(isSafeRelativeMediaPath('media//a.jpg'), false);
+    assert.equal(isSafeRelativeMediaPath('media/trip\\a.jpg'), false);
+    assert.equal(isSafeRelativeMediaPath('media/'), false);
+    assert.equal(isSafeRelativeMediaPath('other/trip/a.jpg'), false);
+    assert.equal(isSafeRelativeMediaPath('media/trip/a\u0000.jpg'), false);
+  });
+
+  it('classifies relative, idb, managed, and ephemeral blob URIs', () => {
+    assert.equal(isRelativeMediaUri('media/t/p/a.jpg'), true);
+    assert.equal(isRelativeMediaUri('idb://media/t/p/a.jpg'), false);
+    assert.equal(isIdbMediaUri('idb://media/t/p/a.jpg'), true);
+    assert.equal(isIdbMediaUri('media/t/p/a.jpg'), false);
+    assert.equal(isManagedMediaUri('media/t/p/a.jpg'), true);
+    assert.equal(isManagedMediaUri('idb://media/t/p/a.jpg'), true);
+    assert.equal(isManagedMediaUri('blob:http://localhost/123'), false);
+    assert.equal(isManagedMediaUri('file:///cache/IMG_1.jpg'), false);
+    assert.equal(isManagedMediaUri(''), false);
+    assert.equal(isEphemeralBlobUri('blob:https://andia.expo.app/abc'), true);
+    assert.equal(isEphemeralBlobUri('  BLOB:http://localhost/abc'), true);
+    assert.equal(isEphemeralBlobUri('idb://media/t/p/a.jpg'), false);
+  });
+});
+
+describe('migrateLegacyAbsoluteMediaUri', () => {
+  it('converts iOS Documents and Android files container URIs to relative paths', () => {
+    const ios =
+      'file:///var/mobile/Containers/Data/Application/OLD-UUID/Documents/media/trip-1/place-1/m-1.jpg';
+    const android = 'file:///data/user/0/com.rodrinac.andia/files/media/trip-1/place-1/m-2.png';
+
+    assert.equal(migrateLegacyAbsoluteMediaUri(ios), 'media/trip-1/place-1/m-1.jpg');
+    assert.equal(migrateLegacyAbsoluteMediaUri(android), 'media/trip-1/place-1/m-2.png');
+  });
+
+  it('leaves already-migrated, external, data, blob, and unsafe URIs unchanged', () => {
+    assert.equal(migrateLegacyAbsoluteMediaUri('media/t/p/a.jpg'), 'media/t/p/a.jpg');
+    assert.equal(migrateLegacyAbsoluteMediaUri('idb://media/t/p/a.jpg'), 'idb://media/t/p/a.jpg');
+    assert.equal(
+      migrateLegacyAbsoluteMediaUri('file:///cache/IMG_1.jpg'),
+      'file:///cache/IMG_1.jpg',
+    );
+    assert.equal(migrateLegacyAbsoluteMediaUri('file:///colosseum.jpg'), 'file:///colosseum.jpg');
+    assert.equal(
+      migrateLegacyAbsoluteMediaUri('data:image/png;base64,abc'),
+      'data:image/png;base64,abc',
+    );
+    assert.equal(
+      migrateLegacyAbsoluteMediaUri('blob:http://localhost/123'),
+      'blob:http://localhost/123',
+    );
+    const traversal = 'file:///var/mobile/Containers/Data/Application/X/Documents/media/../secret';
+    assert.equal(migrateLegacyAbsoluteMediaUri(traversal), traversal);
   });
 });
 
@@ -110,28 +179,21 @@ describe('inferFileExtension', () => {
   });
 });
 
-describe('isManagedMediaUri', () => {
-  it('accepts only files inside the app media folder', () => {
-    assert.equal(isManagedMediaUri(`${ROOT}/trip/place/a.jpg`, ROOT), true);
-    assert.equal(isManagedMediaUri(`${ROOT}-other/a.jpg`, ROOT), false);
-    assert.equal(isManagedMediaUri('blob:http://localhost/123', ROOT), false);
-    assert.equal(isManagedMediaUri('file:///cache/IMG_1.jpg', ROOT), false);
-    assert.equal(isManagedMediaUri('', ROOT), false);
-  });
-});
-
 describe('persistMediaFiles', () => {
-  it('copies each asset into the trip/place folder and stores the durable URI', () => {
+  it('persists each asset using relative paths and stores the adapter return URI', async () => {
     const adapter = createAdapter();
-    const result = persistMediaFiles({
+    const result = await persistMediaFiles({
       adapter,
-      rootUri: ROOT,
       tripId: 'trip-rome',
       placePinId: 'place-colosseum',
       entries: [
         {
           item: createItem(),
-          asset: { uri: 'file:///cache/IMG_0001.jpg', fileName: 'IMG_0001.jpg' },
+          asset: {
+            uri: 'file:///cache/IMG_0001.jpg',
+            fileName: 'IMG_0001.jpg',
+            mimeType: 'image/jpeg',
+          },
         },
         {
           item: createItem({
@@ -140,29 +202,48 @@ describe('persistMediaFiles', () => {
             uri: 'file:///cache/clip.mov',
             sortOrder: 1,
           }),
-          asset: { uri: 'file:///cache/clip.mov', fileName: 'clip.mov' },
+          asset: {
+            uri: 'file:///cache/clip.mov',
+            fileName: 'clip.mov',
+            mimeType: 'video/quicktime',
+          },
         },
       ],
     });
 
     assert.deepEqual(result.failedIds, []);
-    assert.equal(result.items[0].uri, `${ROOT}/trip-rome/place-colosseum/media-1.jpg`);
-    assert.equal(result.items[1].uri, `${ROOT}/trip-rome/place-colosseum/media-2.mov`);
+    assert.equal(result.items[0].uri, 'media/trip-rome/place-colosseum/media-1.jpg');
+    assert.equal(result.items[1].uri, 'media/trip-rome/place-colosseum/media-2.mov');
     assert.deepEqual(adapter.calls, [
-      `ensure:${ROOT}`,
-      `ensure:${ROOT}/trip-rome/place-colosseum/`,
-      `copy:file:///cache/IMG_0001.jpg->${ROOT}/trip-rome/place-colosseum/media-1.jpg`,
-      `copy:file:///cache/clip.mov->${ROOT}/trip-rome/place-colosseum/media-2.mov`,
+      'save:file:///cache/IMG_0001.jpg->media/trip-rome/place-colosseum/media-1.jpg:image/jpeg',
+      'save:file:///cache/clip.mov->media/trip-rome/place-colosseum/media-2.mov:video/quicktime',
     ]);
   });
 
-  it('keeps the picker URI and reports the item when a copy fails', () => {
-    const adapter = createAdapter();
-    adapter.failCopyFor = 'file:///cache/IMG_0001.jpg';
-
-    const result = persistMediaFiles({
+  it('stores idb:// URIs returned by the web adapter', async () => {
+    const adapter = createAdapter(buildIdbMediaUri);
+    const result = await persistMediaFiles({
       adapter,
-      rootUri: ROOT,
+      tripId: 'trip-rome',
+      placePinId: 'place-colosseum',
+      entries: [
+        {
+          item: createItem({ uri: 'blob:http://localhost/abc' }),
+          asset: { uri: 'blob:http://localhost/abc', fileName: 'shot.png', mimeType: 'image/png' },
+        },
+      ],
+    });
+
+    assert.deepEqual(result.failedIds, []);
+    assert.equal(result.items[0].uri, 'idb://media/trip-rome/place-colosseum/media-1.png');
+  });
+
+  it('keeps the picker URI and reports the item when save fails', async () => {
+    const adapter = createAdapter();
+    adapter.failSaveFor = 'file:///cache/IMG_0001.jpg';
+
+    const result = await persistMediaFiles({
+      adapter,
       tripId: 'trip-rome',
       placePinId: 'place-colosseum',
       entries: [{ item: createItem(), asset: { uri: 'file:///cache/IMG_0001.jpg' } }],
@@ -172,36 +253,10 @@ describe('persistMediaFiles', () => {
     assert.equal(result.items[0].uri, 'file:///cache/IMG_0001.jpg');
   });
 
-  it('still attaches media when the folder cannot be created', () => {
+  it('returns an empty result for no entries', async () => {
     const adapter = createAdapter();
-    adapter.failEnsure = true;
-
-    const result = persistMediaFiles({
+    const result = await persistMediaFiles({
       adapter,
-      rootUri: ROOT,
-      tripId: 'trip-rome',
-      placePinId: 'place-colosseum',
-      entries: [
-        { item: createItem(), asset: { uri: 'file:///cache/IMG_0001.jpg' } },
-        {
-          item: createItem({ id: 'media-2', uri: 'file:///cache/IMG_0002.jpg' }),
-          asset: { uri: 'file:///cache/IMG_0002.jpg' },
-        },
-      ],
-    });
-
-    assert.deepEqual(result.failedIds, ['media-1', 'media-2']);
-    assert.deepEqual(
-      result.items.map((item) => item.uri),
-      ['file:///cache/IMG_0001.jpg', 'file:///cache/IMG_0002.jpg'],
-    );
-  });
-
-  it('returns an empty result for no entries', () => {
-    const adapter = createAdapter();
-    const result = persistMediaFiles({
-      adapter,
-      rootUri: ROOT,
       tripId: 'trip-rome',
       placePinId: 'place-colosseum',
       entries: [],
@@ -213,25 +268,32 @@ describe('persistMediaFiles', () => {
 });
 
 describe('removeStoredMediaFiles', () => {
-  it('deletes only app-owned files, once each, and ignores failures', () => {
+  it('deletes only managed URIs, once each, and ignores failures', async () => {
     const adapter = createAdapter();
-    const managed = `${ROOT}/trip-rome/place-colosseum/media-1.jpg`;
-    adapter.deleteFile = (uri) => {
+    const nativeManaged = 'media/trip-rome/place-colosseum/media-1.jpg';
+    const webManaged = 'idb://media/trip-rome/place-colosseum/media-2.png';
+    adapter.deleteMedia = async (uri) => {
       adapter.calls.push(`delete:${uri}`);
       throw new Error('locked');
     };
 
-    removeStoredMediaFiles(adapter, ROOT, [managed, managed, 'blob:http://localhost/1']);
+    await removeStoredMediaFiles(adapter, [
+      nativeManaged,
+      nativeManaged,
+      webManaged,
+      'blob:http://localhost/1',
+      'file:///cache/temp.jpg',
+    ]);
 
-    assert.deepEqual(adapter.calls, [`delete:${managed}`]);
+    assert.deepEqual(adapter.calls, [`delete:${nativeManaged}`, `delete:${webManaged}`]);
   });
 });
 
 describe('removeAllStoredMedia', () => {
-  it('removes the media root folder', () => {
+  it('clears all managed media', async () => {
     const adapter = createAdapter();
-    removeAllStoredMedia(adapter, `${ROOT}/`);
-    assert.deepEqual(adapter.calls, [`deleteDir:${ROOT}`]);
+    await removeAllStoredMedia(adapter);
+    assert.deepEqual(adapter.calls, ['clearAll']);
   });
 });
 

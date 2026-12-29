@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,18 +18,15 @@ import {
   type MediaSource,
 } from '@/utils/media-picker';
 import { moveMediaId, sortMediaForGallery } from '@/utils/media-gallery';
-import {
-  getMediaRootUri,
-  mediaStorageAdapter,
-  supportsDurableMedia,
-} from '@/utils/media-file-system';
+import { mediaStorageAdapter, supportsDurableMedia } from '@/utils/media-file-system';
 import {
   getPersistenceFailureMessage,
   persistMediaFiles,
-  WEB_MEDIA_SESSION_NOTE,
+  UNSUPPORTED_STORAGE_NOTE,
 } from '@/utils/media-storage';
 
 import { MediaViewer } from './media-viewer';
+import { ResolvedMediaImage } from './resolved-media-image';
 
 interface PlaceMediaSectionProps {
   tripId: string;
@@ -120,9 +116,8 @@ export function PlaceMediaSection({
 
       if (supportsDurableMedia && items.length > 0) {
         try {
-          const stored = persistMediaFiles({
+          const stored = await persistMediaFiles({
             adapter: mediaStorageAdapter,
-            rootUri: getMediaRootUri(),
             tripId,
             placePinId: placeId,
             entries: items.map((item, index) => ({
@@ -298,8 +293,8 @@ export function PlaceMediaSection({
                               </View>
                             </View>
                           ) : (
-                            <Image
-                              source={{ uri: item.uri }}
+                            <ResolvedMediaImage
+                              uri={item.uri}
                               style={styles.photoImage}
                               contentFit="cover"
                               accessibilityLabel={`Photo ${index + 1}`}
@@ -422,7 +417,7 @@ export function PlaceMediaSection({
 
       {!supportsDurableMedia ? (
         <Text testID="media-storage-note" style={styles.storageNote}>
-          {WEB_MEDIA_SESSION_NOTE}
+          {UNSUPPORTED_STORAGE_NOTE}
         </Text>
       ) : null}
     </View>

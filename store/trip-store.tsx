@@ -1,11 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
 
-import {
-  getMediaRootUri,
-  mediaStorageAdapter,
-  supportsDurableMedia,
-} from '@/utils/media-file-system';
+import { mediaStorageAdapter, supportsDurableMedia } from '@/utils/media-file-system';
 import { removeAllStoredMedia, removeStoredMediaFiles } from '@/utils/media-storage';
 import type { MediaItem } from '@/types/trip';
 
@@ -111,11 +107,10 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
     if (removedUris.length === 0) return;
 
     try {
-      const rootUri = getMediaRootUri();
       if (state.media.length === 0) {
-        removeAllStoredMedia(mediaStorageAdapter, rootUri);
+        void removeAllStoredMedia(mediaStorageAdapter);
       } else {
-        removeStoredMediaFiles(mediaStorageAdapter, rootUri, removedUris);
+        void removeStoredMediaFiles(mediaStorageAdapter, removedUris);
       }
     } catch {
       // Cleanup is best-effort and must never block the app.

@@ -89,9 +89,7 @@ test('attaches photos and videos from the place screen and enforces the 4-item l
   await expect(placeScreen).toBeVisible();
   await expect(placeScreen.getByTestId('media-count-badge')).toHaveText('0 / 4');
   await expect(placeScreen.getByTestId('media-empty-state')).toBeVisible();
-  await expect(placeScreen.getByTestId('media-storage-note')).toContainText(
-    'only for this browser session',
-  );
+  await expect(placeScreen.getByTestId('media-storage-note')).toHaveCount(0);
 
   const cameraButton = placeScreen.getByTestId('media-camera-button');
   const galleryButton = placeScreen.getByTestId('media-gallery-button');
@@ -149,32 +147,41 @@ test('attaches photos and videos from the place screen and enforces the 4-item l
   await expect(cameraButton).toHaveAttribute('aria-disabled', 'true');
   await expect(galleryButton).toHaveAttribute('aria-disabled', 'true');
 
-  // Verify persisted store payload has exactly 4 media items (photo, video, photo, photo).
+  // Verify persisted store payload has exactly 4 media items backed by IndexedDB URIs.
   await expect
     .poll(async () => {
       const raw = await page.evaluate((key) => window.localStorage.getItem(key), STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : null;
       return parsed?.media?.map(
-        (item: { placePinId: string; type: string; sortOrder: number }) => ({
+        (item: { placePinId: string; type: string; sortOrder: number; uri: string }) => ({
           placePinId: item.placePinId,
           type: item.type,
           sortOrder: item.sortOrder,
+          isIdb: item.uri.startsWith('idb://media/'),
         }),
       );
     })
     .toEqual([
-      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 0 },
-      { placePinId: 'place-colosseum', type: 'video', sortOrder: 1 },
-      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 2 },
-      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 3 },
+      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 0, isIdb: true },
+      { placePinId: 'place-colosseum', type: 'video', sortOrder: 1, isIdb: true },
+      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 2, isIdb: true },
+      { placePinId: 'place-colosseum', type: 'photo', sortOrder: 3, isIdb: true },
     ]);
 
-  // Reload keeps all 4 items persisted and buttons blocked at the limit.
+  // Reload keeps all 4 items persisted, renders the stored photo, and blocks buttons at the limit.
   await page.reload();
   await expect(page.getByTestId('place-screen')).toBeVisible();
   await expect(page.getByTestId('media-count-badge')).toHaveText('4 / 4');
   await expect(page.getByTestId('media-camera-button')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('media-gallery-button')).toHaveAttribute('aria-disabled', 'true');
+  await expect
+    .poll(async () =>
+      page
+        .getByTestId('media-item-0')
+        .locator('img')
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+    )
+    .toBe(true);
 
   // Other places still have their own independent 4-item budget.
   await page.getByTestId('place-back-button').click();

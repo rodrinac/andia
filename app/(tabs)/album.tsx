@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -7,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { AlbumAiCaptionsCard } from '@/components/album-ai-captions-card';
 import { CarouselCollagePreview } from '@/components/carousel-collage-preview';
 import { MediaViewer } from '@/components/media-viewer';
+import { ResolvedMediaImage } from '@/components/resolved-media-image';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
@@ -74,9 +74,9 @@ function MediaThumb({
     );
   }
   return (
-    <Image
+    <ResolvedMediaImage
       testID={photoTestId}
-      source={{ uri: item.uri }}
+      uri={item.uri}
       style={styles.photoImage}
       contentFit="cover"
       accessibilityLabel={item.caption || `${placeTitle} photo ${index + 1}`}

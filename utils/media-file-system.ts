@@ -1,50 +1,75 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { Platform } from 'react-native';
 
 import {
+  isRelativeMediaUri,
   MEDIA_ROOT_FOLDER,
-  normalizeDirectoryUri,
   type MediaStorageAdapter,
 } from './media-storage.ts';
 
-/** Durable app-owned folder: `<documents>/media`. */
-export function getMediaRootUri(): string {
-  return new Directory(Paths.document, MEDIA_ROOT_FOLDER).uri;
+function nativeFileForRelativePath(relativePath: string): File {
+  const segments = relativePath.split('/').filter(Boolean);
+  return new File(Paths.document, ...segments);
 }
 
 /**
- * Wraps the expo-file-system API for trip media. Only call on native builds:
- * the web build has no durable filesystem here, so web keeps picker URIs in
- * memory for the session and skips persistence entirely.
+ * Resolves a stored relative native path (`media/...`) against the current
+ * `Paths.document` directory. Other URIs pass through unchanged.
+ */
+export function resolveDisplayMediaUriSync(uri: string): string {
+  if (isRelativeMediaUri(uri)) {
+    return nativeFileForRelativePath(uri).uri;
+  }
+  return uri;
+}
+
+/** Web-only IndexedDB blob loader; always returns `null` on native builds. */
+export async function loadManagedMediaBlob(_uri: string): Promise<Blob | null> {
+  return null;
+}
+
+/** Reads raw bytes for export when `uri` is a managed relative native path. */
+export async function readManagedMediaBytes(uri: string): Promise<Uint8Array | null> {
+  if (!isRelativeMediaUri(uri)) return null;
+  const file = nativeFileForRelativePath(uri);
+  if (!file.exists) {
+    throw new Error('Local media file not found');
+  }
+  return file.bytes();
+}
+
+/**
+ * Native `expo-file-system` storage adapter for trip media. Stores files under
+ * `<documents>/media/<tripId>/<placePinId>/<file>` and persists only the
+ * portable relative path `media/...`.
  */
 export const mediaStorageAdapter: MediaStorageAdapter = {
-  ensureDirectory(uri) {
-    const directory = new Directory(uri);
-    if (!directory.exists) {
-      directory.create({ intermediates: true, idempotent: true });
-    }
-  },
-  copyFile(sourceUri, destinationUri) {
+  saveMedia(sourceUri, relativePath) {
     const source = new File(sourceUri);
-    const destination = new File(destinationUri);
+    const destination = nativeFileForRelativePath(relativePath);
+    const parent = destination.parentDirectory;
+    if (!parent.exists) {
+      parent.create({ intermediates: true, idempotent: true });
+    }
     if (destination.exists) {
       destination.delete();
     }
     source.copySync(destination);
+    return relativePath;
   },
-  deleteFile(uri) {
-    const file = new File(uri);
+  deleteMedia(storedUri) {
+    if (!isRelativeMediaUri(storedUri)) return;
+    const file = nativeFileForRelativePath(storedUri);
     if (file.exists) {
       file.delete();
     }
   },
-  deleteDirectory(uri) {
-    const directory = new Directory(normalizeDirectoryUri(uri));
-    if (directory.exists) {
-      directory.delete();
+  clearAll() {
+    const root = new Directory(Paths.document, MEDIA_ROOT_FOLDER);
+    if (root.exists) {
+      root.delete();
     }
   },
 };
 
-/** Native builds copy media into app documents; web keeps session-only URIs. */
-export const supportsDurableMedia = Platform.OS !== 'web';
+/** Native builds copy media into app documents and store relative paths. */
+export const supportsDurableMedia = true;

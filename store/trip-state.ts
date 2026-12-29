@@ -1,6 +1,7 @@
 import type { MediaItem, PlacePin, Trip } from '@/types/trip';
 
 import { moveStop, placeStop, type MoveDirection } from '../utils/stop-order.ts';
+import { migrateLegacyAbsoluteMediaUri } from '../utils/media-storage.ts';
 
 export const STORAGE_KEY = 'andia_trip_data';
 
@@ -8,9 +9,10 @@ export const STORAGE_KEY = 'andia_trip_data';
  * Storage schema versions:
  * - v0 (unversioned legacy): `{ trip, places }`
  * - v1 (unversioned pre-media): `{ trips, activeTripId, places }`
- * - v2 (current): `{ schemaVersion: 2, trips, activeTripId, places, media }`
+ * - v2: `{ schemaVersion: 2, trips, activeTripId, places, media }` (absolute native URIs)
+ * - v3 (current): `{ schemaVersion: 3, trips, activeTripId, places, media }` (relative native media paths `media/...` and web IndexedDB URIs `idb://media/...`)
  */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export const MAX_MEDIA_PER_PLACE = 4;
 
@@ -446,7 +448,9 @@ function normalizeMedia(rawMedia: unknown): MediaItem[] {
   for (const entry of rawMedia) {
     if (!isMediaItem(entry) || seenIds.has(entry.id)) continue;
     seenIds.add(entry.id);
-    const sanitized = entry.isHighlight ? entry : withoutHighlight(entry);
+    const migratedUri = migrateLegacyAbsoluteMediaUri(entry.uri);
+    const migrated = migratedUri === entry.uri ? entry : { ...entry, uri: migratedUri };
+    const sanitized = migrated.isHighlight ? migrated : withoutHighlight(migrated);
     const list = byPlace.get(sanitized.placePinId);
     if (list) list.push(sanitized);
     else byPlace.set(sanitized.placePinId, [sanitized]);

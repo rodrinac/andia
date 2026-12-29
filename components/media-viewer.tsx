@@ -1,7 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { ResolvedMediaImage } from '@/components/resolved-media-image';
 
 import { Latte } from '@/constants/theme';
 import type { MediaItem } from '@/types/trip';
@@ -165,9 +166,9 @@ export function MediaViewer({
                 <Text style={styles.videoLabel}>Video</Text>
               </View>
             ) : (
-              <Image
+              <ResolvedMediaImage
                 testID="media-viewer-image"
-                source={{ uri: item.uri }}
+                uri={item.uri}
                 style={styles.image}
                 contentFit="contain"
                 accessibilityLabel={`Photo ${index + 1}`}
