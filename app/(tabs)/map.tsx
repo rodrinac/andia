@@ -20,8 +20,8 @@ import {
 } from '@/utils/map-filters';
 import {
   pinsFromPlaces,
-  regionForDestinations,
   regionLabel,
+  resolveDestinationsViewport,
   type PinAppearance,
 } from '@/utils/map-viewport';
 import { todayIsoDate } from '@/utils/trip-dates';
@@ -100,9 +100,10 @@ export default function MapScreen() {
   const cardState = useMemo(() => nextStopCardState(places, today), [places, today]);
   const nextStop = cardState.kind === 'next' ? cardState.place : null;
 
-  const destinationRegion = useMemo(
-    () => regionForDestinations(destinations ?? [], centers),
-    [destinations, centers],
+  const placeCoordinates = useMemo(() => places.map((place) => place.coordinates), [places]);
+  const destinationViewport = useMemo(
+    () => resolveDestinationsViewport(destinations ?? [], centers, placeCoordinates),
+    [destinations, centers, placeCoordinates],
   );
   const filteredRegion = useMemo(
     () =>
@@ -110,10 +111,15 @@ export default function MapScreen() {
         filteredPlaces,
         destinations: destinations ?? [],
         centers,
+        fallbackPlaces: places,
       }),
-    [centers, destinations, filteredPlaces],
+    [centers, destinations, filteredPlaces, places],
   );
-  const region = hasActiveFilter ? filteredRegion : destinationRegion;
+  const region = hasActiveFilter ? filteredRegion : destinationViewport.region;
+  const locationHint =
+    activeTrip && !destinationViewport.hasLocation
+      ? 'No coordinates yet. Add a location to a stop to center the map.'
+      : undefined;
 
   const recenter = useMemo(() => {
     if (hasActiveFilter) {
@@ -240,6 +246,7 @@ export default function MapScreen() {
             recenterRegion={recenter.region}
             recenterLabel={recenter.accessibilityLabel}
             regionLabel={label}
+            locationHint={locationHint}
             floatingCard={floatingCard}
             emptyMessage={emptyMessage}
             onClearFilters={handleClearFilters}

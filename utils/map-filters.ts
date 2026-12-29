@@ -111,20 +111,25 @@ export function filterPlacesForMap<T extends Pick<PlacePin, 'date' | 'category'>
 
 /**
  * Computes a camera region framing every coordinated pin in the filtered set,
- * falling back to the trip's destination region when none have coordinates.
+ * falling back to the trip's destination region (or trip stop coordinates) when none have coordinates.
  */
 export function regionForFilteredPlaces({
   filteredPlaces,
   destinations,
   centers,
+  fallbackPlaces,
 }: {
   filteredPlaces: readonly Pick<PlacePin, 'coordinates'>[];
   destinations: readonly string[];
   centers?: DestinationCenters;
+  fallbackPlaces?: readonly Pick<PlacePin, 'coordinates'>[];
 }): MapRegion {
   const coordinates = filteredPlaces.flatMap((place) => {
     const coord = finiteCoordinate(place.coordinates);
     return coord ? [coord] : [];
   });
-  return regionForPoints(coordinates) ?? regionForDestinations(destinations, centers);
+  const fallbackCoords = (fallbackPlaces ?? []).map((place) => place.coordinates);
+  return (
+    regionForPoints(coordinates) ?? regionForDestinations(destinations, centers, fallbackCoords)
+  );
 }

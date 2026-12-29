@@ -8,7 +8,7 @@
 
 ## Product
 
-Andia is a mobile-first Italy trip companion (Rome and Naples) with an interactive itinerary map, per-place media, and a post-trip album. The theme is Catppuccin Latte-inspired. See [PRODUCT_SPEC.md](PRODUCT_SPEC.md) for goals, data model, MVP scope, and design direction.
+Andia is a mobile-first travel companion for any destination with an interactive itinerary map, per-place media, and a post-trip album. The theme is Catppuccin Latte-inspired. See [PRODUCT_SPEC.md](PRODUCT_SPEC.md) for goals, data model, MVP scope, and design direction.
 
 ## Stack Notes
 

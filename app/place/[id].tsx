@@ -50,6 +50,7 @@ export default function PlaceDetailScreen() {
   });
 
   const currentPlace = place;
+  const activeTrip = state.trips.find((trip) => trip.id === currentPlace.tripId);
   const placeMedia = getMediaForPlace(state.media, currentPlace.id);
   const isNext =
     findNextStop(
@@ -184,7 +185,7 @@ export default function PlaceDetailScreen() {
                 <PointMap
                   testID="place-location-map"
                   coordinate={coordinates}
-                  region={regionForPlace(place.city, coordinates)}
+                  region={regionForPlace(place.city, coordinates, activeTrip?.destinationCenters)}
                 />
               </View>
             </View>

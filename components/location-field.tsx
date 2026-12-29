@@ -12,7 +12,7 @@ import {
   parseCoordinates,
   resolveCoordinates,
 } from '@/utils/coordinates';
-import { regionForPlace } from '@/utils/map-viewport';
+import { regionForPlace, type DestinationCenters, type MapCoordinate } from '@/utils/map-viewport';
 
 const LOCATION_ERROR = 'Use latitude, longitude or a full Google Maps link.';
 
@@ -26,6 +26,8 @@ export interface LocationFieldHandle {
 interface LocationFieldProps {
   city: string;
   initialCoordinates?: Coordinates;
+  destinationCenters?: DestinationCenters;
+  fallbackCoordinates?: readonly (MapCoordinate | undefined)[];
   onSelectSearchResult?: (result: PlaceSearchResult) => void;
   ref?: Ref<LocationFieldHandle>;
 }
@@ -33,6 +35,8 @@ interface LocationFieldProps {
 export function LocationField({
   city,
   initialCoordinates,
+  destinationCenters,
+  fallbackCoordinates,
   onSelectSearchResult,
   ref,
 }: LocationFieldProps) {
@@ -146,7 +150,7 @@ export function LocationField({
     onSelectSearchResult?.(result);
   }
 
-  const region = regionForPlace(city, coordinates);
+  const region = regionForPlace(city, coordinates, destinationCenters, fallbackCoordinates);
 
   return (
     <View>

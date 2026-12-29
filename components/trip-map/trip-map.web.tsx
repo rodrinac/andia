@@ -109,6 +109,7 @@ export function TripMap({
   recenterRegion,
   recenterLabel,
   regionLabel,
+  locationHint,
   floatingCard,
   emptyMessage,
   onClearFilters,
@@ -284,6 +285,7 @@ export function TripMap({
     <TripMapFrame
       pins={pins}
       regionLabel={regionLabel}
+      locationHint={locationHint}
       tilesUnavailable={tilesUnavailable}
       recenterLabel={recenterLabel}
       floatingCard={floatingCard}
