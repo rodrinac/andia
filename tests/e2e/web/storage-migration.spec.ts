@@ -4,7 +4,7 @@ const STORAGE_KEY = 'andia_trip_data';
 
 test.use({ timezoneId: 'Europe/Rome' });
 
-test('migrates unversioned v1 storage data to schemaVersion 2 without data loss', async ({
+test('migrates unversioned v1 storage data to schemaVersion 3 without data loss', async ({
   page,
 }) => {
   const legacyV1 = {
@@ -56,7 +56,7 @@ test('migrates unversioned v1 storage data to schemaVersion 2 without data loss'
       return raw ? JSON.parse(raw) : null;
     })
     .toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       trips: legacyV1.trips,
       activeTripId: 'trip-italy',
       places: legacyV1.places,
@@ -112,11 +112,73 @@ test('migrates legacy v0 single-trip storage data without losing stops', async (
       return raw ? JSON.parse(raw) : null;
     })
     .toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       activeTripId: 'trip-v0',
       trips: [{ id: 'trip-v0', title: 'Naples Weekend', emoji: '🍕' }],
       places: [{ id: 'place-spaccanapoli', title: 'Spaccanapoli' }],
       media: [],
+    });
+});
+
+test('migrates v2 absolute iOS media URI to a relative path at schemaVersion 3', async ({
+  page,
+}) => {
+  const legacyV2 = {
+    schemaVersion: 2,
+    trips: [
+      {
+        id: 'trip-1',
+        title: 'Rome',
+        startDate: '2027-04-10',
+        endDate: '2027-04-10',
+        destinations: ['Rome'],
+      },
+    ],
+    activeTripId: 'trip-1',
+    places: [
+      {
+        id: 'place-1',
+        tripId: 'trip-1',
+        title: 'Colosseum',
+        city: 'Rome',
+        category: 'attraction',
+        date: '2027-04-10',
+        sequenceOrder: 0,
+        status: 'planned',
+      },
+    ],
+    media: [
+      {
+        id: 'media-1',
+        placePinId: 'place-1',
+        type: 'photo',
+        uri: 'file:///var/mobile/Containers/Data/Application/OLD-UUID/Documents/media/trip-1/place-1/photo.jpg',
+        createdAt: '2027-04-10T10:00:00.000Z',
+        sortOrder: 0,
+      },
+    ],
+  };
+
+  await page.addInitScript(
+    ({ key, payload }) => {
+      if (!window.localStorage.getItem(key)) {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+      }
+    },
+    { key: STORAGE_KEY, payload: legacyV2 },
+  );
+
+  await page.goto('/');
+  await expect(page.getByText('Colosseum', { exact: true })).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const raw = await page.evaluate((key) => window.localStorage.getItem(key), STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    })
+    .toMatchObject({
+      schemaVersion: 3,
+      media: [{ id: 'media-1', uri: 'media/trip-1/place-1/photo.jpg' }],
     });
 });
 

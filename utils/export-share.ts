@@ -20,6 +20,7 @@ import {
   type CollageLayoutKind,
   type InstagramCarouselGroup,
 } from './instagram-carousel.ts';
+import { readManagedMediaBytes } from './media-file-system';
 
 const EXPORTS_FOLDER = 'exports';
 
@@ -49,6 +50,11 @@ async function readSourceMediaBytes(sourceUri: string): Promise<Uint8Array> {
   }
   if (uri.startsWith('data:')) {
     return decodeDataUriBytes(uri);
+  }
+
+  const managedBytes = await readManagedMediaBytes(uri);
+  if (managedBytes) {
+    return managedBytes;
   }
 
   if (Platform.OS !== 'web' && uri.startsWith('file://')) {

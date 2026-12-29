@@ -106,15 +106,12 @@ Join our community of developers creating universal apps.
 
 ## Media storage
 
-Photos and videos picked on a place screen are copied into the app's own documents folder on iOS and Android:
+Photos and videos picked on a place screen are persisted durably per platform:
 
-```
-<Documents>/media/<tripId>/<placePinId>/<mediaId>.<ext>
-```
+- **iOS and Android:** files are copied under `<Documents>/media/<tripId>/<placePinId>/<mediaId>.<ext>`, and `MediaItem.uri` stores the **relative** path (`media/<tripId>/<placePinId>/<mediaId>.<ext>`). Paths are resolved against `Paths.document` at display, export, and delete time so media stays valid even if the iOS app container UUID changes across updates.
+- **Web:** files are stored as `Blob` entries in IndexedDB (`andia_media` / `blobs`), and `MediaItem.uri` stores an `idb://media/<tripId>/<placePinId>/<mediaId>.<ext>` URI resolved to an object URL on demand and read directly during ZIP export.
 
-`MediaItem.uri` points at that durable copy, so gallery items survive airplane mode and app restarts. Deleting a stop, a trip, or all data removes the copied files with it.
-
-The web build has no durable file API in this app, so picked media keeps its `blob:` URI and lasts only for the browser session; the place screen says so under the gallery. Web persistence would need IndexedDB, tracked separately.
+Deleting a stop, a trip, or all data removes the corresponding stored files or IndexedDB entries.
 
 ## E2E testing
 

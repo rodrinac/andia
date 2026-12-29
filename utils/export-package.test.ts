@@ -343,3 +343,39 @@ describe('createZipArchive and decodeDataUriBytes', () => {
     }
   });
 });
+
+describe('managed relative and idb media URIs', () => {
+  it('infers extensions and plans exports for relative native and web idb URIs', () => {
+    assert.equal(inferMediaExtensionFromUri('media/trip-1/place-1/a.heic', 'photo'), '.heic');
+    assert.equal(inferMediaExtensionFromUri('idb://media/trip-1/place-1/b.png', 'photo'), '.png');
+    assert.equal(inferMediaExtensionFromUri('idb://media/trip-1/place-1/c.webm', 'video'), '.webm');
+
+    const plan = buildStructuredExportPlan({
+      trip: makeTrip(),
+      places: [makePlace({ id: 'p-1', title: 'Colosseum' })],
+      media: [
+        makeMedia({
+          id: 'm-1',
+          placePinId: 'p-1',
+          uri: 'media/trip-rome/p-1/m-1.jpg',
+          sortOrder: 0,
+        }),
+        makeMedia({
+          id: 'm-2',
+          placePinId: 'p-1',
+          uri: 'idb://media/trip-rome/p-1/m-2.png',
+          sortOrder: 1,
+        }),
+      ],
+      exportedAt: '2027-04-15T18:00:00.000Z',
+    });
+
+    assert.deepEqual(
+      plan.files.map((file) => [file.sourceUri, file.extension]),
+      [
+        ['media/trip-rome/p-1/m-1.jpg', '.jpg'],
+        ['idb://media/trip-rome/p-1/m-2.png', '.png'],
+      ],
+    );
+  });
+});

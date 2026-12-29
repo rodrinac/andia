@@ -592,6 +592,54 @@ describe('schema versioning and migration', () => {
     );
   });
 
+  it('migrates v2 absolute native container URIs to relative media paths while preserving other URIs', () => {
+    const raw = {
+      schemaVersion: 2,
+      trips: [makeTrip({ id: 'trip-1' })],
+      activeTripId: 'trip-1',
+      places: [makePlace({ id: 'place-1', tripId: 'trip-1' })],
+      media: [
+        makeMedia({
+          id: 'm-ios',
+          placePinId: 'place-1',
+          uri: 'file:///var/mobile/Containers/Data/Application/OLD-UUID/Documents/media/trip-1/place-1/m-ios.jpg',
+          sortOrder: 0,
+        }),
+        makeMedia({
+          id: 'm-android',
+          placePinId: 'place-1',
+          uri: 'file:///data/user/0/com.rodrinac.andia/files/media/trip-1/place-1/m-android.png',
+          sortOrder: 1,
+        }),
+        makeMedia({
+          id: 'm-idb',
+          placePinId: 'place-1',
+          uri: 'idb://media/trip-1/place-1/m-idb.webp',
+          sortOrder: 2,
+        }),
+        makeMedia({
+          id: 'm-ext',
+          placePinId: 'place-1',
+          uri: 'file:///colosseum.jpg',
+          sortOrder: 3,
+        }),
+      ],
+    };
+
+    const loaded = normalizeLoadedState(raw);
+    assert.ok(loaded);
+    assert.deepEqual(
+      loaded.media.map((item) => [item.id, item.uri]),
+      [
+        ['m-ios', 'media/trip-1/place-1/m-ios.jpg'],
+        ['m-android', 'media/trip-1/place-1/m-android.png'],
+        ['m-idb', 'idb://media/trip-1/place-1/m-idb.webp'],
+        ['m-ext', 'file:///colosseum.jpg'],
+      ],
+    );
+    assert.equal(serializeTripState(loaded).schemaVersion, 3);
+  });
+
   it('rejects invalid schemaVersion or corrupted storage payloads', () => {
     assert.equal(normalizeLoadedState(null), null);
     assert.equal(normalizeLoadedState('corrupt'), null);
