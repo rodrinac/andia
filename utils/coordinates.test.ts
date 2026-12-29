@@ -42,6 +42,23 @@ describe('parseCoordinates', () => {
     assert.deepEqual(parseCoordinates('www.google.com/maps/@41.89021,12.492231,17z'), COLOSSEUM);
   });
 
+  it('reads OpenStreetMap marker and map hash links', () => {
+    assert.deepEqual(
+      parseCoordinates(
+        'https://www.openstreetmap.org/?mlat=41.89021&mlon=12.492231#map=17/41.9/12.5',
+      ),
+      COLOSSEUM,
+    );
+    assert.deepEqual(
+      parseCoordinates('https://openstreetmap.org/#map=16/41.89021/12.492231'),
+      COLOSSEUM,
+    );
+    assert.deepEqual(parseCoordinates('openstreetmap.org/#map=16/41.89021/12.492231'), COLOSSEUM);
+    assert.equal(parseCoordinates('https://www.openstreetmap.org/#map=16/95/12'), null);
+    assert.equal(parseCoordinates('https://www.openstreetmap.org/?mlat=41.89&mlon=200'), null);
+    assert.equal(parseCoordinates('https://notopenstreetmap.org/#map=16/41.89021/12.492231'), null);
+  });
+
   it('rejects empty text, place names, and out-of-range numbers', () => {
     assert.equal(parseCoordinates(''), null);
     assert.equal(parseCoordinates('beside the fountain'), null);
@@ -59,6 +76,7 @@ describe('formatCoordinates', () => {
   it('keeps six decimals and strips trailing zeros', () => {
     assert.equal(formatCoordinates(COLOSSEUM), '41.89021, 12.492231');
     assert.equal(formatCoordinates({ latitude: 41.5, longitude: -12.5 }), '41.5, -12.5');
+    assert.equal(formatCoordinates({ latitude: -0.0000001, longitude: -0 }), '0, 0');
     assert.deepEqual(parseCoordinates(formatCoordinates(COLOSSEUM)), COLOSSEUM);
   });
 });
