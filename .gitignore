@@ -54,4 +54,8 @@ app-example
 # Cloudflare Wrangler / build artifacts
 .wrangler/
 worker/.wrangler/
+.dev.vars
+.dev.vars.*
+worker/.dev.vars
+worker/.dev.vars.*
 build/

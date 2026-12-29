@@ -10,6 +10,7 @@ import type {
   AlbumStopInput,
   CaptionTone,
   SlideCaption,
+  WorkerRuntimeEnv,
 } from '../types.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -176,7 +177,7 @@ function parseAlbumCaptions(raw: unknown): AlbumCaptionsResponse | null {
 
 export async function handleAiAlbumCaptions(
   request: Request,
-  env: Env,
+  env: WorkerRuntimeEnv,
   corsOrigin: string | null,
 ): Promise<Response> {
   if (request.method !== 'POST') {

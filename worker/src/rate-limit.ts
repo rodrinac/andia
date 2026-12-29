@@ -2,6 +2,7 @@ import { jsonResponse, logError } from './http.ts';
 
 export const GENERAL_RATE_LIMIT_PERIOD_SECONDS = 10;
 export const AI_RATE_LIMIT_PERIOD_SECONDS = 60;
+export const UPLOAD_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 export async function checkRateLimit(
   request: Request,
