@@ -8,6 +8,7 @@ import { CarouselCollagePreview } from '@/components/carousel-collage-preview';
 import { MediaViewer } from '@/components/media-viewer';
 import { ResolvedMediaImage, UnavailableMediaPlaceholder } from '@/components/resolved-media-image';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
+import { isTripShared, useSharingStore } from '@/store/sharing-store';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
 import { buildTripAlbum, buildTripHighlights, formatAlbumDayDate } from '@/utils/album';
@@ -96,6 +97,7 @@ export default function AlbumScreen() {
   const isDesktop = width >= Layout.desktopBreakpoint;
   const theme = Colors.light;
   const { state, dispatch } = useTripStore();
+  const { state: sharingState } = useSharingStore();
 
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'highlights' | 'carousels'>('all');
@@ -383,13 +385,21 @@ export default function AlbumScreen() {
               {activeTrip.emoji ?? '🧳'}
             </Text>
             <View style={styles.headerText}>
-              <Text
-                testID="album-trip-title"
-                style={[styles.tripTitle, isDesktop && styles.tripTitleDesktop]}
-                numberOfLines={1}
-              >
-                {activeTrip.title}
-              </Text>
+              <View style={styles.tripTitleRow}>
+                <Text
+                  testID="album-trip-title"
+                  style={[styles.tripTitle, isDesktop && styles.tripTitleDesktop]}
+                  numberOfLines={1}
+                >
+                  {activeTrip.title}
+                </Text>
+                {isTripShared(sharingState, activeTrip.id) ? (
+                  <View testID="album-header-shared-badge" style={styles.sharedBadge}>
+                    <MaterialIcons name="people-outline" size={12} color={Latte.mauve} />
+                    <Text style={styles.sharedBadgeText}>Shared</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text testID="album-trip-meta" style={styles.tripMeta} numberOfLines={1}>
                 {subtitleText}
               </Text>
@@ -518,6 +528,7 @@ export default function AlbumScreen() {
             >
               {state.trips.map((trip) => {
                 const selected = trip.id === activeTrip.id;
+                const shared = isTripShared(sharingState, trip.id);
                 return (
                   <Pressable
                     key={trip.id}
@@ -535,6 +546,15 @@ export default function AlbumScreen() {
                     >
                       {trip.title}
                     </Text>
+                    {shared ? (
+                      <View
+                        testID={`album-switcher-shared-badge-${trip.id}`}
+                        style={styles.sharedBadge}
+                      >
+                        <MaterialIcons name="people-outline" size={11} color={Latte.mauve} />
+                        <Text style={styles.sharedBadgeText}>Shared</Text>
+                      </View>
+                    ) : null}
                     {selected ? <MaterialIcons name="check" size={18} color={Latte.green} /> : null}
                   </Pressable>
                 );
@@ -1572,12 +1592,36 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  tripTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 0,
+  },
   tripTitle: {
+    flexShrink: 1,
     fontSize: 21,
     fontWeight: '700',
     color: Latte.text,
     fontFamily: Fonts.serif,
     letterSpacing: -0.2,
+  },
+  sharedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: `${Latte.mauve}1A`,
+    borderColor: `${Latte.mauve}44`,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  sharedBadgeText: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Latte.mauve,
   },
   tripTitleDesktop: {
     fontSize: 25,

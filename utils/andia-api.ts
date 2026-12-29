@@ -68,8 +68,23 @@ export class AndiaApiError extends Error {
   }
 }
 
+function readLocalTestApiUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location?.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return null;
+  const override = (window as Window & { __ANDIA_TEST_API_URL__?: unknown }).__ANDIA_TEST_API_URL__;
+  if (typeof override !== 'string') return null;
+  const trimmed = override.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function getAndiaApiBaseUrl(rawUrl?: string): string | null {
-  const candidate = (rawUrl ?? process.env.EXPO_PUBLIC_ANDIA_API_URL ?? '').trim();
+  const candidate = (
+    rawUrl ??
+    process.env.EXPO_PUBLIC_ANDIA_API_URL ??
+    readLocalTestApiUrl() ??
+    ''
+  ).trim();
   if (!candidate) return null;
   return candidate.replace(/\/+$/, '');
 }
@@ -112,7 +127,7 @@ function parseRetryAfter(headerValue: string | null, body: unknown): number | un
   return undefined;
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   init: RequestInit,
   options: { baseUrl?: string; fetchImpl?: typeof fetch } = {},

@@ -43,6 +43,7 @@ export type TripAction =
   | { type: 'REORDER_MEDIA'; placePinId: string; orderedIds: string[] }
   | { type: 'TOGGLE_MEDIA_HIGHLIGHT'; id: string }
   | { type: 'REORDER_STORY'; tripId: string; orderedIds: string[] }
+  | { type: 'IMPORT_SHARED_TRIP'; trip: Trip; places: PlacePin[] }
   | { type: 'LOAD_DATA'; state: TripState };
 
 export const initialState: TripState = {
@@ -403,6 +404,30 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
           state.media,
           ordered.map((item) => item.id),
         ),
+      };
+    }
+    case 'IMPORT_SHARED_TRIP': {
+      const exists = state.trips.some((trip) => trip.id === action.trip.id);
+      const trips = exists
+        ? state.trips.map((trip) => (trip.id === action.trip.id ? action.trip : trip))
+        : [...state.trips, action.trip];
+      const otherPlaces = state.places.filter((place) => place.tripId !== action.trip.id);
+      const importedPlaceIds = new Set(action.places.map((place) => place.id));
+      const removedPlaceIds = new Set(
+        state.places
+          .filter((place) => place.tripId === action.trip.id && !importedPlaceIds.has(place.id))
+          .map((place) => place.id),
+      );
+      const places = [...otherPlaces, ...action.places];
+      const media =
+        removedPlaceIds.size === 0
+          ? state.media
+          : state.media.filter((item) => !removedPlaceIds.has(item.placePinId));
+      return {
+        trips,
+        activeTripId: action.trip.id,
+        places,
+        media,
       };
     }
     case 'LOAD_DATA':
