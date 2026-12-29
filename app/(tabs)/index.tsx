@@ -20,11 +20,14 @@ import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-na
 
 import { DateRangeField } from '@/components/date-range-field';
 import { EmojiPickerField } from '@/components/emoji-picker-field';
+import { ShareTripModal } from '@/components/share-trip-modal';
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
+import { isTripShared, useSharingStore } from '@/store/sharing-store';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
+import { isAndiaApiConfigured } from '@/utils/andia-api';
 import { confirmDestructive } from '@/utils/confirm';
 import { geocodeDestinations } from '@/utils/geocode';
 import { findNextStop } from '@/utils/next-stop';
@@ -82,6 +85,7 @@ function AndiaWordmark() {
 
 export default function TimelineScreen() {
   const { state, dispatch, loaded } = useTripStore();
+  const { state: sharingState, dispatch: sharingDispatch } = useSharingStore();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -98,6 +102,7 @@ export default function TimelineScreen() {
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>({});
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   const activeTrip = useMemo(
     () => trips.find((trip) => trip.id === activeTripId),
@@ -258,6 +263,7 @@ export default function TimelineScreen() {
       'This will remove all trips and timeline stops.',
       () => {
         dispatch({ type: 'CLEAR_ALL_DATA' });
+        sharingDispatch({ type: 'CLEAR_ALL_SHARING' });
         setTripPlace('');
         setTripStart(todayIsoDate());
         setTripEnd(todayIsoDate());
@@ -267,6 +273,7 @@ export default function TimelineScreen() {
         setCollapsedDays({});
         setSearchOpen(false);
         setSearchQuery('');
+        setShareModalOpen(false);
       },
       'Clear',
     );
@@ -436,6 +443,8 @@ export default function TimelineScreen() {
 
   const useTwoColumns = isDesktop && !reordering && visibleSections.length > 1;
   const mobileBarBottom = isWeb ? 20 : Math.max(insets.bottom, 12) + 8;
+  const activeTripShared = isTripShared(sharingState, activeTrip.id);
+  const canShareTrip = isAndiaApiConfigured();
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.canvas }]}>
@@ -447,12 +456,20 @@ export default function TimelineScreen() {
               {activeTrip.emoji ?? '🧳'}
             </Text>
             <View style={styles.headerText}>
-              <Text
-                style={[styles.tripTitle, isDesktop && styles.tripTitleDesktop]}
-                numberOfLines={1}
-              >
-                {activeTrip.title}
-              </Text>
+              <View style={styles.tripTitleRow}>
+                <Text
+                  style={[styles.tripTitle, isDesktop && styles.tripTitleDesktop]}
+                  numberOfLines={1}
+                >
+                  {activeTrip.title}
+                </Text>
+                {activeTripShared ? (
+                  <View testID="header-shared-badge" style={styles.sharedBadge}>
+                    <MaterialIcons name="people-outline" size={12} color={Latte.mauve} />
+                    <Text style={styles.sharedBadgeText}>Shared</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={styles.tripMeta} numberOfLines={1}>
                 {activeTrip.destinations.join(' · ')} · {dayCount} {dayCount === 1 ? 'day' : 'days'}{' '}
                 · {totalStops} stop
@@ -538,6 +555,29 @@ export default function TimelineScreen() {
               </Pressable>
             ) : null}
 
+            {canShareTrip ? (
+              <Pressable
+                testID="share-trip-button"
+                accessibilityRole="button"
+                accessibilityLabel="Share trip"
+                style={({ pressed }) => [
+                  styles.iconCircle,
+                  { backgroundColor: activeTripShared ? `${Latte.mauve}20` : theme.pill },
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  setShowTripSwitcher(false);
+                  setShareModalOpen(true);
+                }}
+              >
+                <MaterialIcons
+                  name="share"
+                  size={17}
+                  color={activeTripShared ? Latte.mauve : theme.pillIcon}
+                />
+              </Pressable>
+            ) : null}
+
             <Pressable
               testID="edit-trip-button"
               accessibilityRole="button"
@@ -606,6 +646,7 @@ export default function TimelineScreen() {
             >
               {trips.map((trip) => {
                 const selected = trip.id === activeTripId;
+                const shared = isTripShared(sharingState, trip.id);
                 return (
                   <Pressable
                     key={trip.id}
@@ -622,6 +663,12 @@ export default function TimelineScreen() {
                     >
                       {trip.title}
                     </Text>
+                    {shared ? (
+                      <View testID={`switcher-shared-badge-${trip.id}`} style={styles.sharedBadge}>
+                        <MaterialIcons name="people-outline" size={11} color={Latte.mauve} />
+                        <Text style={styles.sharedBadgeText}>Shared</Text>
+                      </View>
+                    ) : null}
                     {selected ? <MaterialIcons name="check" size={18} color={Latte.green} /> : null}
                   </Pressable>
                 );
@@ -849,6 +896,16 @@ export default function TimelineScreen() {
           </Pressable>
         </View>
       ) : null}
+
+      {canShareTrip ? (
+        <ShareTripModal
+          visible={shareModalOpen}
+          trip={activeTrip}
+          places={activeTripPlaces}
+          media={state.media}
+          onClose={() => setShareModalOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -897,12 +954,36 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  tripTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 0,
+  },
   tripTitle: {
+    flexShrink: 1,
     fontSize: 21,
     fontWeight: '700',
     color: Latte.text,
     fontFamily: Fonts.serif,
     letterSpacing: -0.2,
+  },
+  sharedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: `${Latte.mauve}1A`,
+    borderColor: `${Latte.mauve}44`,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  sharedBadgeText: {
+    fontFamily: Fonts.sans,
+    fontSize: 11,
+    fontWeight: '600',
+    color: Latte.mauve,
   },
   tripTitleDesktop: {
     fontSize: 26,

@@ -32,8 +32,29 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: config.name ?? 'andia',
     slug: config.slug ?? 'andia',
+    ios: {
+      ...config.ios,
+      associatedDomains: Array.from(
+        new Set([...(config.ios?.associatedDomains ?? []), 'applinks:andia.expo.app']),
+      ),
+    },
     android: {
       ...config.android,
+      intentFilters: [
+        ...(config.android?.intentFilters ?? []),
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [
+            {
+              scheme: 'https',
+              host: 'andia.expo.app',
+              pathPrefix: '/t/',
+            },
+          ],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
       ...(apiKey
         ? {
             config: {

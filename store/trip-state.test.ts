@@ -715,3 +715,63 @@ describe('schema versioning and migration', () => {
     assert.equal(normalizeLoadedState({ schemaVersion: 2, trips: [], activeTripId: null }), null);
   });
 });
+
+describe('IMPORT_SHARED_TRIP', () => {
+  it('appends a new shared trip with its stops and activates it without touching existing trips', () => {
+    const state = baseState();
+    const sharedTrip: Trip = {
+      id: 'shared-1',
+      title: 'Kyoto',
+      startDate: '2027-04-01',
+      endDate: '2027-04-03',
+      destinations: ['Kyoto'],
+    };
+    const sharedPlace: PlacePin = {
+      id: 'sp-1',
+      tripId: 'shared-1',
+      title: 'Fushimi Inari',
+      city: 'Kyoto',
+      category: 'attraction',
+      date: '2027-04-01',
+      sequenceOrder: 0,
+      status: 'planned',
+    };
+
+    const next = tripReducer(state, {
+      type: 'IMPORT_SHARED_TRIP',
+      trip: sharedTrip,
+      places: [sharedPlace],
+    });
+    assert.equal(next.activeTripId, 'shared-1');
+    assert.equal(next.trips.length, 3);
+    assert.ok(next.places.some((p) => p.id === 'sp-1'));
+  });
+
+  it('replaces an existing trip with the same ID without duplicating and preserves kept media', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'keep-m', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'drop-m', placePinId: 'place-2' }),
+    });
+
+    const updatedTrip = { ...state.trips[0], title: 'Rome Updated' };
+    const updatedPlace = { ...state.places[0], title: 'Colosseum Updated' };
+    const next = tripReducer(state, {
+      type: 'IMPORT_SHARED_TRIP',
+      trip: updatedTrip,
+      places: [updatedPlace],
+    });
+
+    assert.equal(next.trips.length, 2);
+    assert.equal(next.trips.find((t) => t.id === 'trip-1')?.title, 'Rome Updated');
+    assert.equal(next.activeTripId, 'trip-1');
+    assert.deepEqual(
+      next.media.map((m) => m.id),
+      ['keep-m'],
+    );
+  });
+});
