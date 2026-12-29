@@ -27,6 +27,7 @@ export function TripMapFrame({
   pins,
   regionLabel,
   tilesUnavailable,
+  locationHint,
   recenterLabel = 'Recenter map',
   floatingCard,
   emptyMessage,
@@ -38,6 +39,7 @@ export function TripMapFrame({
   pins: TripMapPin[];
   regionLabel: string;
   tilesUnavailable: boolean;
+  locationHint?: string;
   recenterLabel?: string;
   floatingCard?: ReactNode;
   emptyMessage?: string;
@@ -66,11 +68,20 @@ export function TripMapFrame({
           <View style={styles.chip} testID="map-region-label">
             <Text style={[styles.chipText, { color: theme.text }]}>{regionLabel}</Text>
           </View>
-          {tilesUnavailable ? (
-            <View style={styles.offline} testID="map-tiles-offline" accessibilityRole="text">
-              <Text style={[styles.offlineText, { color: theme.muted }]}>
-                Map tiles are unavailable. Your stops are still listed.
-              </Text>
+          {tilesUnavailable || locationHint ? (
+            <View pointerEvents="none" style={styles.bannerStack}>
+              {tilesUnavailable ? (
+                <View style={styles.offline} testID="map-tiles-offline" accessibilityRole="text">
+                  <Text style={[styles.offlineText, { color: theme.muted }]}>
+                    Map tiles are unavailable. Your stops are still listed.
+                  </Text>
+                </View>
+              ) : null}
+              {locationHint ? (
+                <View style={styles.offline} testID="map-location-hint" accessibilityRole="text">
+                  <Text style={[styles.offlineText, { color: theme.muted }]}>{locationHint}</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
           <Pressable
@@ -249,11 +260,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  offline: {
+  bannerStack: {
     position: 'absolute',
     top: 52,
     left: 12,
     right: 68,
+    gap: 6,
+  },
+  offline: {
     backgroundColor: 'rgba(239, 241, 245, 0.95)',
     borderRadius: 14,
     paddingHorizontal: 12,

@@ -551,3 +551,31 @@ test('shows all days by default before a trip starts and filters across days by 
     .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
     .toBeCloseTo(41.898611, 3);
 });
+
+test('opens a neutral world map with a location hint for an unlocated destination, then frames the first pinned stop', async ({
+  page,
+}) => {
+  await page.route('**/nominatim.openstreetmap.org/**', (route) => route.abort());
+  await createTrip(page, 'Lisbon');
+  await openMap(page);
+
+  await expect(page.getByTestId('map-region-label')).toHaveText('Lisbon');
+  await expect(page.getByTestId('map-location-hint')).toBeVisible();
+  const initialCenter = await centerOf(page);
+  const initialZoom = Number(await page.getByTestId('trip-map-canvas').getAttribute('data-zoom'));
+  expect(initialCenter.latitude).toBeCloseTo(20, 0);
+  expect(initialCenter.longitude).toBeCloseTo(0, 0);
+  expect(initialZoom).toBeLessThanOrEqual(3);
+
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await addStop(page, 'Belém Tower', '38.6916, -9.2160');
+  await openMap(page);
+
+  await expect(page.getByTestId('map-location-hint')).toHaveCount(0);
+  await expect
+    .poll(async () => (await centerOf(page)).latitude, { timeout: 5000 })
+    .toBeCloseTo(38.6916, 2);
+  await expect
+    .poll(async () => (await centerOf(page)).longitude, { timeout: 5000 })
+    .toBeCloseTo(-9.216, 2);
+});

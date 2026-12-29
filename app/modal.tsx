@@ -82,6 +82,12 @@ export default function AddPlaceModal() {
   const [city, setCity] = useState(tripCities[0] ?? '');
   const [customCity, setCustomCity] = useState('');
   const CITIES = Array.from(new Set([...tripCities, ...(editingPlace ? [editingPlace.city] : [])]));
+  const fallbackCoordinates = [
+    ...Object.values(activeTrip?.destinationCenters ?? {}),
+    ...state.places
+      .filter((place) => place.tripId === activeTrip?.id)
+      .map((place) => place.coordinates),
+  ];
   const [notes, setNotes] = useState('');
   const [reservationInfo, setReservationInfo] = useState('');
   const [tips, setTips] = useState('');
@@ -330,6 +336,8 @@ export default function AddPlaceModal() {
           key={editingPlace?.id ?? 'new-stop'}
           city={city}
           initialCoordinates={editingPlace?.coordinates}
+          destinationCenters={activeTrip?.destinationCenters}
+          fallbackCoordinates={fallbackCoordinates}
           onSelectSearchResult={(result) => {
             if (!title.trim()) {
               setTitle(result.name);

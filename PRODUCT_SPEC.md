@@ -2,7 +2,7 @@
 
 ## Overview
 
-Andia is a mobile-first travel app for an Italy trip in April, focused on Rome and Naples. It transforms a Notion-based itinerary into an interactive map experience where the user can see upcoming stops, track what is next, attach memories to places, and generate a post-trip album.
+Andia is a mobile-first travel app for any destination. It transforms a Notion-based itinerary into an interactive map experience where the user can see upcoming stops, track what is next, attach memories to places, and generate a post-trip album.
 
 The product should feel like a travel companion during the trip and a memory-curation tool after the trip.
 
@@ -23,7 +23,7 @@ The user opens the app and immediately sees a map of their trip with pins for at
 
 ## Target User
 
-- A solo traveler or couple traveling through Italy
+- A solo traveler or couple planning and navigating a trip
 - Comfortable using Notion for planning
 - Wants a lightweight, visually organized trip companion
 - Cares about both planning and memory capture

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  NEUTRAL_WORLD_REGION,
   pinsFromPlaces,
   regionForDestinations,
   regionForPlace,
   regionLabel,
+  resolveDestinationsViewport,
   zoomForRegion,
   type MappablePlace,
 } from './map-viewport.ts';
@@ -53,21 +55,56 @@ describe('regionForDestinations', () => {
     assert.equal(regionLabel(['Lisbon', 'Porto', 'Faro']), 'Lisbon & 2 more');
   });
 
-  it('keeps the Rome and Naples frame when an unknown destination has no lookup', () => {
-    const region = regionForDestinations(['Florence']);
+  it('frames both cities when a single destination string includes Rome and Naples', () => {
+    const resolved = resolveDestinationsViewport(['Rome and Naples']);
+    assert.equal(resolved.hasLocation, true);
+    assert.ok(resolved.region.latitude < 41.9028 && resolved.region.latitude > 40.8518);
+    assert.ok(resolved.region.longitude > 12.4964 && resolved.region.longitude < 14.2681);
+    assert.ok(resolved.region.latitudeDelta > 1);
+    assert.ok(resolved.region.longitudeDelta > 1);
+  });
+
+  it('uses a neutral label when destinations are empty or blank', () => {
+    assert.equal(regionLabel([]), 'Your trip');
+    assert.equal(regionLabel(['   ']), 'Your trip');
+  });
+
+  it('returns the neutral world region when an unknown destination has no lookup or stops', () => {
+    const resolved = resolveDestinationsViewport(['Florence']);
     assert.equal(regionLabel(['Florence']), 'Florence');
-    assert.ok(region.latitude < 41.9028 && region.latitude > 40.8518);
-    assert.ok(region.latitudeDelta > 1);
+    assert.equal(resolved.hasLocation, false);
+    assert.deepEqual(resolved.region, NEUTRAL_WORLD_REGION);
+    assert.deepEqual(regionForDestinations(['Florence']), NEUTRAL_WORLD_REGION);
+  });
+
+  it('falls back to a single coordinated stop when no destination has a coordinate', () => {
+    const stop = { latitude: 38.6916, longitude: -9.216 };
+    const resolved = resolveDestinationsViewport(['Lisbon'], undefined, [stop]);
+    assert.equal(resolved.hasLocation, true);
+    assert.equal(resolved.region.latitude, 38.6916);
+    assert.equal(resolved.region.longitude, -9.216);
+    assert.ok(resolved.region.latitudeDelta < 0.05);
+  });
+
+  it('frames multiple coordinated stops when no destination has a coordinate', () => {
+    const stop1 = { latitude: 38.6916, longitude: -9.216 };
+    const stop2 = { latitude: 38.7139, longitude: -9.1394 };
+    const resolved = resolveDestinationsViewport(['Lisbon'], undefined, [stop1, stop2]);
+    assert.equal(resolved.hasLocation, true);
+    assert.ok(resolved.region.latitude > 38.6916 && resolved.region.latitude < 38.7139);
+    assert.ok(resolved.region.longitude > -9.216 && resolved.region.longitude < -9.1394);
   });
 });
 
 describe('zoomForRegion', () => {
-  it('zooms in more for a tighter region', () => {
+  it('zooms in more for a tighter region and supports world zoom', () => {
     const city = zoomForRegion(regionForDestinations(['Rome']));
     const both = zoomForRegion(regionForDestinations(['Rome', 'Naples']));
+    const world = zoomForRegion(NEUTRAL_WORLD_REGION);
     assert.ok(city > both);
     assert.ok(city <= 16);
-    assert.ok(both >= 4);
+    assert.equal(world, 2);
+    assert.ok(world < both);
   });
 });
 
@@ -88,6 +125,14 @@ describe('regionForPlace', () => {
   it('ignores a coordinate outside the valid range', () => {
     const region = regionForPlace('Rome', { latitude: 120, longitude: 12 });
     assert.ok(Math.abs(region.latitude - 41.9028) < 0.001);
+  });
+
+  it('centers an unknown city from saved destination centers or falls back to world view', () => {
+    const centers = { Lisbon: { latitude: 38.7223, longitude: -9.1393 } };
+    const lisbon = regionForPlace('Lisbon', undefined, centers);
+    assert.equal(lisbon.latitude, 38.7223);
+    assert.equal(lisbon.longitude, -9.1393);
+    assert.deepEqual(regionForPlace('UnknownCity'), NEUTRAL_WORLD_REGION);
   });
 });
 

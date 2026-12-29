@@ -11,7 +11,7 @@ import {
   filterPlacesForMap,
   regionForFilteredPlaces,
 } from './map-filters.ts';
-import { zoomForRegion } from './map-viewport.ts';
+import { NEUTRAL_WORLD_REGION, zoomForRegion } from './map-viewport.ts';
 
 const TODAY = '2027-04-11';
 
@@ -191,5 +191,27 @@ describe('regionForFilteredPlaces', () => {
 
     assert.ok(Math.abs(region.latitude - 40.8518) < 0.001);
     assert.ok(Math.abs(region.longitude - 14.2681) < 0.001);
+  });
+
+  it('falls back to fallbackPlaces when destinations are unlocated, or world view when empty', () => {
+    const withFallback = regionForFilteredPlaces({
+      filteredPlaces: [place({ id: 'note', city: 'Lisbon' })],
+      destinations: ['Lisbon'],
+      fallbackPlaces: [
+        place({
+          id: 'belem',
+          city: 'Lisbon',
+          coordinates: { latitude: 38.6916, longitude: -9.216 },
+        }),
+      ],
+    });
+    assert.equal(withFallback.latitude, 38.6916);
+    assert.equal(withFallback.longitude, -9.216);
+
+    const world = regionForFilteredPlaces({
+      filteredPlaces: [place({ id: 'note', city: 'Lisbon' })],
+      destinations: ['Lisbon'],
+    });
+    assert.deepEqual(world, NEUTRAL_WORLD_REGION);
   });
 });

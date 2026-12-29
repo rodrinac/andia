@@ -10,7 +10,7 @@ import {
   recenterTarget,
   regionForPoints,
 } from './map-camera.ts';
-import { zoomForRegion } from './map-viewport.ts';
+import { NEUTRAL_WORLD_REGION, zoomForRegion } from './map-viewport.ts';
 
 const TODAY = '2027-04-10';
 
@@ -186,6 +186,19 @@ describe('recenterTarget', () => {
     assert.equal(target.accessibilityLabel, 'Recenter map');
     assert.ok(Math.abs(target.region.latitude - 40.8518) < 0.001);
     assert.ok(Math.abs(target.region.longitude - 14.2681) < 0.001);
+  });
+
+  it('falls back to the neutral world region for an unlocated destination with no coordinated stops', () => {
+    const target = recenterTarget({
+      places: [place({ id: 'unpinned', city: 'Lisbon' })],
+      destinations: ['Lisbon'],
+      nextStop: place({ id: 'unpinned', city: 'Lisbon' }),
+      today: TODAY,
+    });
+
+    assert.equal(target.scope, 'destination');
+    assert.equal(target.accessibilityLabel, 'Recenter map');
+    assert.deepEqual(target.region, NEUTRAL_WORLD_REGION);
   });
 });
 

@@ -16,6 +16,8 @@ export interface TripMapProps {
   /** Accessibility label for the recenter button (defaults to "Recenter map"). */
   recenterLabel?: string;
   regionLabel: string;
+  /** Optional hint shown when neither destinations nor stops have coordinates yet. */
+  locationHint?: string;
   /** Optional floating card rendered inside the map pane overlay. */
   floatingCard?: ReactNode;
   /** Optional message shown in the Stops list when no pins are visible. */
