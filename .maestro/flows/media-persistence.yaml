@@ -61,10 +61,6 @@ appId: host.exp.exponent
     index: 0
 - tapOn:
     id: '.*button_add'
-    optional: true
-- tapOn:
-    text: 'Add.*'
-    optional: true
 
 - extendedWaitUntil:
     visible:
@@ -89,7 +85,7 @@ appId: host.exp.exponent
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: 'media-count-badge'
+      id: 'media-item-0'
     direction: DOWN
     timeout: 30000
 - assertVisible: '1 / 4'
