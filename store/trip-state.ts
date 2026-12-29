@@ -1,7 +1,7 @@
 import type { MediaItem, PlacePin, Trip } from '@/types/trip';
 
 import { moveStop, placeStop, type MoveDirection } from '../utils/stop-order.ts';
-import { migrateLegacyAbsoluteMediaUri } from '../utils/media-storage.ts';
+import { isEphemeralBlobUri, migrateLegacyAbsoluteMediaUri } from '../utils/media-storage.ts';
 
 export const STORAGE_KEY = 'andia_trip_data';
 
@@ -105,6 +105,12 @@ function withoutHighlight(item: MediaItem): MediaItem {
   return rest;
 }
 
+function withoutUnavailable(item: MediaItem): MediaItem {
+  if (item.unavailable === undefined) return item;
+  const { unavailable: _unavailable, ...rest } = item;
+  return rest;
+}
+
 function getTripPlaceIds(places: readonly PlacePin[], tripId: string): Set<string> {
   const ids = new Set<string>();
   for (const place of places) {
@@ -121,7 +127,9 @@ export function getTripHighlightMedia(
 ): MediaItem[] {
   const placeIds = getTripPlaceIds(places, tripId);
   return media
-    .filter((item) => item.isHighlight === true && placeIds.has(item.placePinId))
+    .filter(
+      (item) => item.isHighlight === true && !item.unavailable && placeIds.has(item.placePinId),
+    )
     .map((item, index) => ({ item, index }))
     .sort((a, b) => {
       const orderA = a.item.storyOrder ?? Number.MAX_SAFE_INTEGER;
@@ -259,16 +267,21 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
       if (!current) return state;
 
       if (next.placePinId === current.placePinId) {
-        const sanitized = next.isHighlight
-          ? {
-              ...next,
-              sortOrder: current.sortOrder,
-              isHighlight: true,
-              storyOrder: next.storyOrder ?? current.storyOrder,
-            }
-          : withoutHighlight({ ...next, sortOrder: current.sortOrder });
+        const cleaned = next.unavailable
+          ? { ...withoutHighlight(next), unavailable: true, sortOrder: current.sortOrder }
+          : withoutUnavailable(next);
+        const sanitized = cleaned.unavailable
+          ? cleaned
+          : cleaned.isHighlight
+            ? {
+                ...cleaned,
+                sortOrder: current.sortOrder,
+                isHighlight: true,
+                storyOrder: cleaned.storyOrder ?? current.storyOrder,
+              }
+            : withoutHighlight({ ...cleaned, sortOrder: current.sortOrder });
         let media = state.media.map((item) => (item.id === next.id ? sanitized : item));
-        if (Boolean(next.isHighlight) !== Boolean(current.isHighlight)) {
+        if (Boolean(sanitized.isHighlight) !== Boolean(current.isHighlight)) {
           const place = state.places.find((p) => p.id === current.placePinId);
           if (place) {
             media = compactTripStory(media, state.places, place.tripId);
@@ -289,7 +302,12 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
       const remainingSource = renumberItems(
         getMediaForPlace(state.media, current.placePinId).filter((item) => item.id !== next.id),
       );
-      const sanitizedMoved = next.isHighlight ? next : withoutHighlight(next);
+      const sanitizedMoved = next.unavailable
+        ? { ...withoutHighlight(next), unavailable: true }
+        : (() => {
+            const available = withoutUnavailable(next);
+            return available.isHighlight ? available : withoutHighlight(available);
+          })();
       const nextTarget = renumberItems([...targetMedia, sanitizedMoved]);
       const others = state.media.filter(
         (item) => item.placePinId !== current.placePinId && item.placePinId !== next.placePinId,
@@ -345,7 +363,7 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
     }
     case 'TOGGLE_MEDIA_HIGHLIGHT': {
       const target = state.media.find((item) => item.id === action.id);
-      if (!target) return state;
+      if (!target || target.unavailable) return state;
       const place = state.places.find((p) => p.id === target.placePinId);
       if (!place) return state;
 
@@ -435,7 +453,8 @@ function isMediaItem(value: unknown): value is MediaItem {
     (item.storyOrder === undefined ||
       (typeof item.storyOrder === 'number' &&
         Number.isFinite(item.storyOrder) &&
-        item.storyOrder >= 0))
+        item.storyOrder >= 0)) &&
+    (item.unavailable === undefined || typeof item.unavailable === 'boolean')
   );
 }
 
@@ -450,7 +469,13 @@ function normalizeMedia(rawMedia: unknown): MediaItem[] {
     seenIds.add(entry.id);
     const migratedUri = migrateLegacyAbsoluteMediaUri(entry.uri);
     const migrated = migratedUri === entry.uri ? entry : { ...entry, uri: migratedUri };
-    const sanitized = migrated.isHighlight ? migrated : withoutHighlight(migrated);
+    const unavailable = migrated.unavailable === true || isEphemeralBlobUri(migrated.uri);
+    const sanitized = unavailable
+      ? { ...withoutHighlight(migrated), unavailable: true }
+      : (() => {
+          const available = withoutUnavailable(migrated);
+          return available.isHighlight ? available : withoutHighlight(available);
+        })();
     const list = byPlace.get(sanitized.placePinId);
     if (list) list.push(sanitized);
     else byPlace.set(sanitized.placePinId, [sanitized]);

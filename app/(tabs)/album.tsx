@@ -1,12 +1,12 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AlbumAiCaptionsCard } from '@/components/album-ai-captions-card';
 import { CarouselCollagePreview } from '@/components/carousel-collage-preview';
 import { MediaViewer } from '@/components/media-viewer';
-import { ResolvedMediaImage } from '@/components/resolved-media-image';
+import { ResolvedMediaImage, UnavailableMediaPlaceholder } from '@/components/resolved-media-image';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
@@ -21,6 +21,8 @@ import {
   type InstagramCarouselGroup,
 } from '@/utils/instagram-carousel';
 import { moveMediaId } from '@/utils/media-gallery';
+import { pickAndPersistReplacementMedia } from '@/utils/media-replace';
+import { getPersistenceFailureMessage } from '@/utils/media-storage';
 
 function chunkRows<T>(items: readonly T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -54,6 +56,7 @@ function MediaThumb({
   videoTileTestId,
   videoBadgeTestId,
   index,
+  onUnavailable,
 }: {
   item: MediaItem;
   placeTitle: string;
@@ -61,6 +64,7 @@ function MediaThumb({
   videoTileTestId: string;
   videoBadgeTestId: string;
   index: number;
+  onUnavailable?: () => void;
 }) {
   if (item.type === 'video') {
     return (
@@ -77,9 +81,11 @@ function MediaThumb({
     <ResolvedMediaImage
       testID={photoTestId}
       uri={item.uri}
+      unavailable={item.unavailable}
       style={styles.photoImage}
       contentFit="cover"
       accessibilityLabel={item.caption || `${placeTitle} photo ${index + 1}`}
+      onUnavailable={onUnavailable}
     />
   );
 }
@@ -102,6 +108,8 @@ export default function AlbumScreen() {
     tone: 'success' | 'warning' | 'error';
     message: string;
   } | null>(null);
+  const [failedMediaKeys, setFailedMediaKeys] = useState<Record<string, true>>({});
+  const replacingMediaRef = useRef(false);
 
   const activeTrip = useMemo(
     () => state.trips.find((trip) => trip.id === state.activeTripId),
@@ -189,12 +197,19 @@ export default function AlbumScreen() {
         places: state.places,
         media: state.media,
       });
+      const notices: string[] = [];
+      if (result.skippedUnavailableCount > 0) {
+        notices.push(`${result.skippedUnavailableCount} unavailable skipped`);
+      }
       if (result.missingMediaCount > 0) {
+        notices.push(`${result.missingMediaCount} missing recorded in manifest.json`);
+      }
+      if (notices.length > 0) {
         setExportBanner({
           tone: 'warning',
           message: `Exported ${result.zipFileName} (${result.exportedMediaCount} ${
             result.exportedMediaCount === 1 ? 'item' : 'items'
-          }; ${result.missingMediaCount} missing recorded in manifest.json).`,
+          }; ${notices.join('; ')}).`,
         });
       } else {
         setExportBanner({
@@ -327,6 +342,36 @@ export default function AlbumScreen() {
 
   function handleRemoveViewerMedia(id: string) {
     dispatch({ type: 'REMOVE_MEDIA', id });
+  }
+
+  function markMediaUnavailable(item: MediaItem) {
+    const key = `${item.id}:${item.uri}`;
+    setFailedMediaKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }
+
+  async function handleReaddMedia(item: MediaItem) {
+    if (!activeTrip || replacingMediaRef.current) return;
+    replacingMediaRef.current = true;
+    try {
+      const result = await pickAndPersistReplacementMedia({
+        tripId: activeTrip.id,
+        placePinId: item.placePinId,
+        item,
+      });
+      if (result.kind === 'replaced') {
+        dispatch({ type: 'UPDATE_MEDIA', media: result.item });
+        if (result.failedToStore) {
+          setExportBanner({ tone: 'error', message: getPersistenceFailureMessage(1) });
+        }
+      } else if (result.kind === 'feedback') {
+        setExportBanner({
+          tone: result.feedback.tone === 'error' ? 'error' : 'warning',
+          message: result.feedback.message,
+        });
+      }
+    } finally {
+      replacingMediaRef.current = false;
+    }
   }
 
   return (
@@ -1348,71 +1393,100 @@ export default function AlbumScreen() {
                               <View key={rowKey} style={styles.mediaRow}>
                                 {row.map((item, colIndex) => {
                                   const itemIndex = rowIndex * columns + colIndex;
+                                  const isUnavailable =
+                                    Boolean(item.unavailable) ||
+                                    Boolean(failedMediaKeys[`${item.id}:${item.uri}`]);
                                   return (
                                     <View key={item.id} style={styles.mediaCell}>
-                                      <Pressable
-                                        testID={`album-media-item-${place.id}-${itemIndex}`}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={
-                                          item.caption
-                                            ? `${item.type === 'video' ? 'Video' : 'Photo'}: ${item.caption}`
-                                            : `Open ${item.type === 'video' ? 'video' : 'photo'} ${itemIndex + 1} from ${place.title}`
-                                        }
-                                        onPress={() =>
-                                          setViewerTarget({
-                                            mode: 'all',
-                                            placeId: place.id,
-                                            mediaId: item.id,
-                                          })
-                                        }
-                                        style={({ pressed }) => [
-                                          styles.mediaCellPress,
-                                          pressed && styles.pressed,
-                                        ]}
-                                      >
-                                        <View style={styles.mediaFrame}>
-                                          <MediaThumb
-                                            item={item}
-                                            placeTitle={place.title}
-                                            photoTestId={`album-photo-image-${place.id}-${itemIndex}`}
-                                            videoTileTestId={`album-video-tile-${place.id}-${itemIndex}`}
-                                            videoBadgeTestId={`album-video-badge-${place.id}-${itemIndex}`}
-                                            index={itemIndex}
-                                          />
+                                      {isUnavailable ? (
+                                        <View style={styles.mediaCellPress}>
+                                          <View style={styles.mediaFrame}>
+                                            <UnavailableMediaPlaceholder
+                                              variant="tile"
+                                              onRemove={() => handleRemoveViewerMedia(item.id)}
+                                              onReadd={() => void handleReaddMedia(item)}
+                                            />
+                                          </View>
+                                          {item.caption ? (
+                                            <Text
+                                              testID={`album-media-caption-${place.id}-${itemIndex}`}
+                                              style={[styles.caption, { color: theme.muted }]}
+                                              numberOfLines={2}
+                                            >
+                                              {item.caption}
+                                            </Text>
+                                          ) : null}
                                         </View>
-                                        {item.caption ? (
-                                          <Text
-                                            testID={`album-media-caption-${place.id}-${itemIndex}`}
-                                            style={[styles.caption, { color: theme.muted }]}
-                                            numberOfLines={2}
+                                      ) : (
+                                        <>
+                                          <Pressable
+                                            testID={`album-media-item-${place.id}-${itemIndex}`}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={
+                                              item.caption
+                                                ? `${item.type === 'video' ? 'Video' : 'Photo'}: ${item.caption}`
+                                                : `Open ${item.type === 'video' ? 'video' : 'photo'} ${itemIndex + 1} from ${place.title}`
+                                            }
+                                            onPress={() =>
+                                              setViewerTarget({
+                                                mode: 'all',
+                                                placeId: place.id,
+                                                mediaId: item.id,
+                                              })
+                                            }
+                                            style={({ pressed }) => [
+                                              styles.mediaCellPress,
+                                              pressed && styles.pressed,
+                                            ]}
                                           >
-                                            {item.caption}
-                                          </Text>
-                                        ) : null}
-                                      </Pressable>
-                                      <Pressable
-                                        testID={`album-media-highlight-${place.id}-${itemIndex}`}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={
-                                          item.isHighlight
-                                            ? 'Remove from highlights'
-                                            : 'Mark as highlight'
-                                        }
-                                        accessibilityState={{ selected: Boolean(item.isHighlight) }}
-                                        onPress={() => handleToggleHighlight(item.id)}
-                                        hitSlop={6}
-                                        style={({ pressed }) => [
-                                          styles.highlightBadgeButton,
-                                          item.isHighlight && styles.highlightBadgeButtonActive,
-                                          pressed && styles.pressed,
-                                        ]}
-                                      >
-                                        <MaterialIcons
-                                          name={item.isHighlight ? 'star' : 'star-border'}
-                                          size={15}
-                                          color={Latte.white}
-                                        />
-                                      </Pressable>
+                                            <View style={styles.mediaFrame}>
+                                              <MediaThumb
+                                                item={item}
+                                                placeTitle={place.title}
+                                                photoTestId={`album-photo-image-${place.id}-${itemIndex}`}
+                                                videoTileTestId={`album-video-tile-${place.id}-${itemIndex}`}
+                                                videoBadgeTestId={`album-video-badge-${place.id}-${itemIndex}`}
+                                                index={itemIndex}
+                                                onUnavailable={() => markMediaUnavailable(item)}
+                                              />
+                                            </View>
+                                            {item.caption ? (
+                                              <Text
+                                                testID={`album-media-caption-${place.id}-${itemIndex}`}
+                                                style={[styles.caption, { color: theme.muted }]}
+                                                numberOfLines={2}
+                                              >
+                                                {item.caption}
+                                              </Text>
+                                            ) : null}
+                                          </Pressable>
+                                          <Pressable
+                                            testID={`album-media-highlight-${place.id}-${itemIndex}`}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={
+                                              item.isHighlight
+                                                ? 'Remove from highlights'
+                                                : 'Mark as highlight'
+                                            }
+                                            accessibilityState={{
+                                              selected: Boolean(item.isHighlight),
+                                            }}
+                                            onPress={() => handleToggleHighlight(item.id)}
+                                            hitSlop={6}
+                                            style={({ pressed }) => [
+                                              styles.highlightBadgeButton,
+                                              item.isHighlight && styles.highlightBadgeButtonActive,
+                                              pressed && styles.pressed,
+                                            ]}
+                                          >
+                                            <MaterialIcons
+                                              name={item.isHighlight ? 'star' : 'star-border'}
+                                              size={15}
+                                              color={Latte.white}
+                                            />
+                                          </Pressable>
+                                        </>
+                                      )}
                                     </View>
                                   );
                                 })}
@@ -1444,6 +1518,7 @@ export default function AlbumScreen() {
         onUpdateCaption={handleUpdateViewerCaption}
         onMove={handleMoveViewerMedia}
         onRemove={handleRemoveViewerMedia}
+        onReadd={(target) => void handleReaddMedia(target)}
         onToggleHighlight={handleToggleHighlight}
         moveContext={
           viewerTarget?.mode === 'story' || viewerTarget?.mode === 'carousel' ? 'story' : 'stop'

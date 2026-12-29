@@ -160,7 +160,7 @@ export function buildTripHighlights(
   }> = [];
 
   media.forEach((item, index) => {
-    if (!item.isHighlight) return;
+    if (!item.isHighlight || item.unavailable) return;
     const meta = placeMeta.get(item.placePinId);
     if (!meta) return;
     entries.push({

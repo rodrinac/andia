@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ResolvedMediaImage } from '@/components/resolved-media-image';
+import { ResolvedMediaImage, UnavailableMediaPlaceholder } from '@/components/resolved-media-image';
 
 import { Latte } from '@/constants/theme';
 import type { MediaItem } from '@/types/trip';
@@ -18,6 +18,7 @@ interface MediaViewerProps {
   onUpdateCaption: (item: MediaItem, caption: string | undefined) => void;
   onMove: (id: string, step: -1 | 1) => void;
   onRemove: (id: string) => void;
+  onReadd?: (item: MediaItem) => void;
   onToggleHighlight?: (id: string) => void;
   moveContext?: 'stop' | 'story';
 }
@@ -31,6 +32,7 @@ export function MediaViewer({
   onUpdateCaption,
   onMove,
   onRemove,
+  onReadd,
   onToggleHighlight,
   moveContext = 'stop',
 }: MediaViewerProps) {
@@ -114,7 +116,7 @@ export function MediaViewer({
             {index + 1} / {media.length}
           </Text>
           <View style={styles.topBarActions}>
-            {onToggleHighlight ? (
+            {onToggleHighlight && !item.unavailable ? (
               <Pressable
                 testID="media-viewer-highlight"
                 accessibilityRole="button"
@@ -160,7 +162,13 @@ export function MediaViewer({
           </Pressable>
 
           <View style={styles.mediaFrame}>
-            {item.type === 'video' ? (
+            {item.unavailable ? (
+              <UnavailableMediaPlaceholder
+                variant="viewer"
+                onRemove={handleRemove}
+                onReadd={onReadd ? () => onReadd(item) : undefined}
+              />
+            ) : item.type === 'video' ? (
               <View testID="media-viewer-video" style={styles.videoPlaceholder}>
                 <MaterialIcons name="play-circle-outline" size={64} color={Latte.white} />
                 <Text style={styles.videoLabel}>Video</Text>
@@ -169,9 +177,12 @@ export function MediaViewer({
               <ResolvedMediaImage
                 testID="media-viewer-image"
                 uri={item.uri}
+                variant="viewer"
                 style={styles.image}
                 contentFit="contain"
                 accessibilityLabel={`Photo ${index + 1}`}
+                onRemove={handleRemove}
+                onReadd={onReadd ? () => onReadd(item) : undefined}
               />
             )}
           </View>

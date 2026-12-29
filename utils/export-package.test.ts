@@ -378,4 +378,46 @@ describe('managed relative and idb media URIs', () => {
       ],
     );
   });
+
+  it('excludes unavailable media from export files, manifest totals, and highlights', () => {
+    const plan = buildStructuredExportPlan({
+      trip: makeTrip(),
+      places: [
+        makePlace({ id: 'p-1', title: 'Colosseum', date: '2027-04-10' }),
+        makePlace({ id: 'p-2', title: 'Pantheon', date: '2027-04-11' }),
+      ],
+      media: [
+        makeMedia({
+          id: 'm-live',
+          placePinId: 'p-1',
+          uri: 'idb://media/trip-rome/p-1/m-live.png',
+          sortOrder: 0,
+          isHighlight: true,
+          storyOrder: 0,
+        }),
+        makeMedia({
+          id: 'm-dead',
+          placePinId: 'p-2',
+          uri: 'blob:http://localhost/dead',
+          sortOrder: 0,
+          isHighlight: true,
+          storyOrder: 1,
+          unavailable: true,
+        }),
+      ],
+      exportedAt: '2027-04-15T18:00:00.000Z',
+    });
+
+    assert.equal(plan.skippedUnavailableCount, 1);
+    assert.deepEqual(
+      plan.files.map((file) => file.mediaId),
+      ['m-live'],
+    );
+    assert.equal(plan.manifest.totals.daysWithMedia, 1);
+    assert.equal(plan.manifest.totals.stopsWithMedia, 1);
+    assert.equal(plan.manifest.totals.media, 1);
+    assert.equal(plan.manifest.totals.highlights, 1);
+    assert.equal(plan.manifest.days[1]?.folder, null);
+    assert.equal(plan.manifest.days[1]?.mediaCount, 0);
+  });
 });

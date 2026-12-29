@@ -248,6 +248,35 @@ describe('suggestInstagramCarouselGroups', () => {
     assert.equal(groups[2]?.folderName, '03-dia-03');
     assert.equal(groups[2]?.partLabel, null);
   });
+
+  it('excludes unavailable highlights from suggested carousel groups', () => {
+    const trip = makeTrip();
+    const places = [makePlace({ id: 'p-1', title: 'Colosseum', date: '2027-04-10' })];
+    const media: MediaItem[] = [
+      makeMedia({
+        id: 'm-dead',
+        placePinId: 'p-1',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 0,
+        unavailable: true,
+      }),
+      makeMedia({
+        id: 'm-ok',
+        placePinId: 'p-1',
+        sortOrder: 1,
+        isHighlight: true,
+        storyOrder: 1,
+      }),
+    ];
+
+    const groups = suggestInstagramCarouselGroups(trip, places, media, { groupBy: 'day' });
+    assert.equal(groups.length, 1);
+    assert.deepEqual(
+      groups[0]?.items.map((entry) => entry.media.id),
+      ['m-ok'],
+    );
+  });
 });
 
 describe('moveCarouselItemInStory', () => {

@@ -220,4 +220,33 @@ describe('buildTripHighlights', () => {
 
     assert.deepEqual(buildTripHighlights(undefined, places, media), []);
   });
+
+  it('keeps unavailable media in the album while excluding it from highlights', () => {
+    const trip = makeTrip({ id: 'trip-rome', startDate: '2027-04-10', endDate: '2027-04-10' });
+    const places = [makePlace({ id: 'p-1', tripId: 'trip-rome', date: '2027-04-10' })];
+    const media = [
+      makeMedia({
+        id: 'm-dead',
+        placePinId: 'p-1',
+        sortOrder: 0,
+        isHighlight: true,
+        storyOrder: 0,
+        unavailable: true,
+      }),
+      makeMedia({
+        id: 'm-live',
+        placePinId: 'p-1',
+        sortOrder: 1,
+        isHighlight: true,
+        storyOrder: 1,
+      }),
+    ];
+
+    const album = buildTripAlbum(trip, places, media);
+    assert.equal(album.totalMedia, 2);
+    assert.deepEqual(
+      buildTripHighlights(trip, places, media).map((entry) => entry.media.id),
+      ['m-live'],
+    );
+  });
 });
