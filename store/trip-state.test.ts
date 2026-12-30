@@ -637,7 +637,7 @@ describe('schema versioning and migration', () => {
         ['m-ext', 'file:///colosseum.jpg'],
       ],
     );
-    assert.equal(serializeTripState(loaded).schemaVersion, 3);
+    assert.equal(serializeTripState(loaded).schemaVersion, 4);
   });
 
   it('marks persisted blob: URIs unavailable, strips highlights, and prevents re-highlighting until replaced', () => {
@@ -772,6 +772,97 @@ describe('IMPORT_SHARED_TRIP', () => {
     assert.deepEqual(
       next.media.map((m) => m.id),
       ['keep-m'],
+    );
+  });
+});
+
+describe('schema v4 migration and APPLY_REMOTE_CHANGES', () => {
+  it('migrates schemaVersion 3 to 4 preserving valid updatedAt/updatedBy and stripping invalid values', () => {
+    const raw = {
+      schemaVersion: 3,
+      trips: [
+        {
+          ...makeTrip({ id: 'trip-1' }),
+          updatedAt: '2026-12-30T01:00:00Z',
+          updatedBy: 'Drigo',
+        },
+      ],
+      activeTripId: 'trip-1',
+      places: [
+        {
+          ...makePlace({ id: 'place-1', tripId: 'trip-1' }),
+          updatedAt: 12345,
+          updatedBy: '   ',
+        },
+      ],
+      media: [
+        {
+          ...makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+          updatedAt: '2026-12-30T01:05:00Z',
+          updatedBy: 'Ana',
+        },
+      ],
+    };
+
+    const loaded = normalizeLoadedState(raw);
+    assert.ok(loaded);
+    assert.equal(serializeTripState(loaded).schemaVersion, 4);
+    assert.equal(loaded.trips[0]?.updatedAt, '2026-12-30T01:00:00Z');
+    assert.equal(loaded.trips[0]?.updatedBy, 'Drigo');
+    assert.equal(loaded.places[0]?.updatedAt, undefined);
+    assert.equal(loaded.places[0]?.updatedBy, undefined);
+    assert.equal(loaded.media[0]?.updatedAt, '2026-12-30T01:05:00Z');
+    assert.equal(loaded.media[0]?.updatedBy, 'Ana');
+  });
+
+  it('applies remote trip updates, stop upserts/deletes, and media tombstones without affecting other trips', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-1', placePinId: 'place-1' }),
+    });
+    state = tripReducer(state, {
+      type: 'ADD_MEDIA',
+      media: makeMedia({ id: 'm-2', placePinId: 'place-2' }),
+    });
+
+    const next = tripReducer(state, {
+      type: 'APPLY_REMOTE_CHANGES',
+      localTripId: 'trip-1',
+      tripUpdate: { ...state.trips[0], title: 'Rome Remote', updatedBy: 'Ana' },
+      placeUpserts: [
+        {
+          id: 'place-remote',
+          tripId: 'trip-1',
+          title: 'Trevi Fountain',
+          city: 'Rome',
+          category: 'attraction',
+          date: '2027-04-10',
+          sequenceOrder: 2,
+          status: 'planned',
+          updatedBy: 'Ana',
+        },
+      ],
+      placeDeleteIds: ['place-1'],
+      mediaMetaUpdates: [{ id: 'm-2', updatedBy: 'Ana', updatedAt: '2026-12-30T02:00:00Z' }],
+    });
+
+    assert.equal(next.trips.find((t) => t.id === 'trip-1')?.title, 'Rome Remote');
+    assert.equal(
+      next.places.some((p) => p.id === 'place-1'),
+      false,
+    );
+    assert.equal(
+      next.places.some((p) => p.id === 'place-remote'),
+      true,
+    );
+    assert.equal(
+      next.places.some((p) => p.id === 'place-3'),
+      true,
+    );
+    assert.deepEqual(
+      next.media.map((m) => [m.id, m.updatedBy]),
+      [['m-2', 'Ana']],
     );
   });
 });

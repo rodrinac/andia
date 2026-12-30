@@ -4,7 +4,7 @@ const STORAGE_KEY = 'andia_trip_data';
 
 test.use({ timezoneId: 'Europe/Rome' });
 
-test('migrates unversioned v1 storage data to schemaVersion 3 without data loss', async ({
+test('migrates unversioned v1 storage data to schemaVersion 4 without data loss', async ({
   page,
 }) => {
   const legacyV1 = {
@@ -56,7 +56,7 @@ test('migrates unversioned v1 storage data to schemaVersion 3 without data loss'
       return raw ? JSON.parse(raw) : null;
     })
     .toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       trips: legacyV1.trips,
       activeTripId: 'trip-italy',
       places: legacyV1.places,
@@ -112,7 +112,7 @@ test('migrates legacy v0 single-trip storage data without losing stops', async (
       return raw ? JSON.parse(raw) : null;
     })
     .toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
       activeTripId: 'trip-v0',
       trips: [{ id: 'trip-v0', title: 'Naples Weekend', emoji: '🍕' }],
       places: [{ id: 'place-spaccanapoli', title: 'Spaccanapoli' }],
@@ -120,7 +120,7 @@ test('migrates legacy v0 single-trip storage data without losing stops', async (
     });
 });
 
-test('migrates v2 absolute iOS media URI to a relative path at schemaVersion 3', async ({
+test('migrates v2 absolute iOS media URI to a relative path at schemaVersion 4', async ({
   page,
 }) => {
   const legacyV2 = {
@@ -177,7 +177,7 @@ test('migrates v2 absolute iOS media URI to a relative path at schemaVersion 3',
       return raw ? JSON.parse(raw) : null;
     })
     .toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
       media: [{ id: 'media-1', uri: 'media/trip-1/place-1/photo.jpg' }],
     });
 });

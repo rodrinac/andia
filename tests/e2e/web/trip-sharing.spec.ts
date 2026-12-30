@@ -64,6 +64,23 @@ test('owner can share a trip, copy link, see badges, rotate link, and stop shari
       return;
     }
 
+    if (url.startsWith(`${API_BASE}/shared/changes`) && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          tripId: 'trp_e2e_1',
+          rev: 1,
+          since: 1,
+          nextSince: 1,
+          hasMore: false,
+          mediaBytes: 0,
+          changes: [],
+        }),
+      });
+      return;
+    }
+
     if (url === `${API_BASE}/shared` && method === 'DELETE') {
       lastDeleteAuth = req.headers().authorization ?? '';
       await route.fulfill({
@@ -152,6 +169,22 @@ test('collaborator joins from a fresh browser via /t/[token], scrubs URL, and av
   page,
 }) => {
   await enableTestApi(page);
+
+  await page.route(`${API_BASE}/shared/changes**`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        tripId: 'trp_collab_1',
+        rev: 2,
+        since: 2,
+        nextSince: 2,
+        hasMore: false,
+        mediaBytes: 0,
+        changes: [],
+      }),
+    });
+  });
 
   await page.route(`${API_BASE}/shared`, async (route) => {
     const auth = route.request().headers().authorization;
@@ -259,6 +292,22 @@ test('collaborator joins from a fresh browser via /t/[token], scrubs URL, and av
 
 test('shows inactive state for revoked share link and scrubs URL', async ({ page }) => {
   await enableTestApi(page);
+
+  await page.route(`${API_BASE}/shared/changes**`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        tripId: 'trp_collab_1',
+        rev: 2,
+        since: 2,
+        nextSince: 2,
+        hasMore: false,
+        mediaBytes: 0,
+        changes: [],
+      }),
+    });
+  });
 
   await page.route(`${API_BASE}/shared`, async (route) => {
     await route.fulfill({

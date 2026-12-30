@@ -142,6 +142,7 @@ export default function JoinSharedTripScreen() {
         record: {
           localTripId: existingLocalTripId,
           sharedTripId: preview.tripId,
+          remoteTripEntityId: existingRecord?.remoteTripEntityId ?? preview.trip.id,
           role: existingRecord?.role === 'owner' ? 'owner' : preview.role,
           shareToken: capturedToken,
           ...(existingRecord?.ownerToken ? { ownerToken: existingRecord.ownerToken } : {}),
@@ -174,6 +175,7 @@ export default function JoinSharedTripScreen() {
       record: {
         localTripId,
         sharedTripId: preview.tripId,
+        remoteTripEntityId: preview.trip.id,
         role: preview.role,
         shareToken: capturedToken,
         lastRev: preview.rev,

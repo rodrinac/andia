@@ -23,6 +23,8 @@ export interface PlacePin {
   tips?: string;
   reservationInfo?: string;
   externalLink?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface Trip {
@@ -34,6 +36,8 @@ export interface Trip {
   destinations: string[];
   /** Map centre per destination name, looked up when the trip is saved. */
   destinationCenters?: Record<string, Coordinates>;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface MediaItem {
@@ -48,6 +52,8 @@ export interface MediaItem {
   storyOrder?: number;
   /** True when the underlying media file is missing (e.g. an expired web `blob:` URI from an older build). */
   unavailable?: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export const CATEGORY_CONFIG: Record<

@@ -5,6 +5,7 @@ import 'react-native-reanimated';
 
 import { Latte } from '@/constants/theme';
 import { SharingProvider } from '@/store/sharing-store';
+import { SyncProvider } from '@/store/sync-store';
 import { TripProvider } from '@/store/trip-store';
 
 const LatteNavTheme = {
@@ -27,40 +28,42 @@ export default function RootLayout() {
   return (
     <TripProvider>
       <SharingProvider>
-        <ThemeProvider value={LatteNavTheme}>
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="modal"
-              options={{
-                presentation: 'modal',
-                title: 'Add Stop',
-                headerShown: false,
-              }}
-            />
-            <Stack.Screen
-              name="edit-trip"
-              options={{
-                presentation: 'modal',
-                title: 'Edit Trip',
-                headerShown: false,
-              }}
-            />
-            <Stack.Screen
-              name="place/[id]"
-              options={{
-                headerShown: false,
-              }}
-            />
-            <Stack.Screen
-              name="t/[token]"
-              options={{
-                headerShown: false,
-              }}
-            />
-          </Stack>
-          <StatusBar style="dark" />
-        </ThemeProvider>
+        <SyncProvider>
+          <ThemeProvider value={LatteNavTheme}>
+            <Stack>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="modal"
+                options={{
+                  presentation: 'modal',
+                  title: 'Add Stop',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="edit-trip"
+                options={{
+                  presentation: 'modal',
+                  title: 'Edit Trip',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="place/[id]"
+                options={{
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="t/[token]"
+                options={{
+                  headerShown: false,
+                }}
+              />
+            </Stack>
+            <StatusBar style="dark" />
+          </ThemeProvider>
+        </SyncProvider>
       </SharingProvider>
     </TripProvider>
   );

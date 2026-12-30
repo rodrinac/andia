@@ -978,6 +978,37 @@ describe('andia shared trips API (#125)', () => {
 });
 
 describe('andia shared media API (#126)', () => {
+  const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+  function makeJpegBytes(length = 8): Uint8Array {
+    const out = new Uint8Array(Math.max(length, 3));
+    out[0] = 0xff;
+    out[1] = 0xd8;
+    out[2] = 0xff;
+    return out;
+  }
+
+  function makePngBytes(length = 8): Uint8Array {
+    const out = new Uint8Array(Math.max(length, PNG_HEADER.length));
+    out.set(PNG_HEADER, 0);
+    return out;
+  }
+
+  function makeWebpBytes(): Uint8Array {
+    const out = new Uint8Array(12);
+    out.set(new TextEncoder().encode('RIFF'), 0);
+    out.set(new TextEncoder().encode('WEBP'), 8);
+    return out;
+  }
+
+  function makeHeicBytes(brand = 'heic'): Uint8Array {
+    const out = new Uint8Array(24);
+    out[3] = 24;
+    out.set(new TextEncoder().encode('ftyp'), 4);
+    out.set(new TextEncoder().encode(brand), 8);
+    return out;
+  }
+
   it('uploads original and thumb, signs URLs, serves binary media with security headers, and guards tampering/expiry', async () => {
     const { env, deps, objects, advanceSeconds } = createSharedTestContext();
     const { ctx } = createContext();
@@ -1154,16 +1185,17 @@ describe('andia shared media API (#126)', () => {
     assert.equal(tooBigThumb.status, 413);
 
     // 4-per-stop cap enforced during upload.
+    const png8 = makePngBytes(8);
     for (const id of ['p1', 'p2', 'p3', 'p4']) {
       const res = await handleRequest(
         new Request(`https://andia.workers.dev/api/shared/media/${id}`, {
           method: 'PUT',
           headers: bearerHeaders(created.shareToken, '203.0.113.61', {
             'Content-Type': 'image/png',
-            'Content-Length': '4',
+            'Content-Length': String(png8.byteLength),
             'X-Place-Id': 'place-1',
           }),
-          body: new Uint8Array([1, 2, 3, 4]),
+          body: png8,
         }),
         env,
         ctx,
@@ -1176,10 +1208,10 @@ describe('andia shared media API (#126)', () => {
         method: 'PUT',
         headers: bearerHeaders(created.shareToken, '203.0.113.61', {
           'Content-Type': 'image/png',
-          'Content-Length': '4',
+          'Content-Length': String(png8.byteLength),
           'X-Place-Id': 'place-1',
         }),
-        body: new Uint8Array([1, 2, 3, 4]),
+        body: png8,
       }),
       env,
       ctx,
@@ -1191,15 +1223,16 @@ describe('andia shared media API (#126)', () => {
     raw
       .prepare('UPDATE shared_trips SET media_bytes = ? WHERE id = ?')
       .run(MAX_TRIP_MEDIA_BYTES - 2, created.tripId);
+    const png16 = makePngBytes(16);
     const overTripQuota = await handleRequest(
       new Request('https://andia.workers.dev/api/shared/media/p1', {
         method: 'PUT',
         headers: bearerHeaders(created.shareToken, '203.0.113.61', {
           'Content-Type': 'image/png',
-          'Content-Length': '8',
+          'Content-Length': String(png16.byteLength),
           'X-Place-Id': 'place-1',
         }),
-        body: new Uint8Array(8),
+        body: png16,
       }),
       env,
       ctx,
@@ -1230,10 +1263,10 @@ describe('andia shared media API (#126)', () => {
           method: 'PUT',
           headers: bearerHeaders(created.shareToken, '203.0.113.61', {
             'Content-Type': 'image/png',
-            'Content-Length': '8',
+            'Content-Length': String(png8.byteLength),
             'X-Place-Id': 'place-2',
           }),
-          body: new Uint8Array(8),
+          body: png8,
         }),
         env,
         ctx,
@@ -1248,10 +1281,10 @@ describe('andia shared media API (#126)', () => {
           method: 'PUT',
           headers: bearerHeaders(created.shareToken, '203.0.113.61', {
             'Content-Type': 'image/png',
-            'Content-Length': '16',
+            'Content-Length': String(png16.byteLength),
             'X-Place-Id': 'place-2',
           }),
-          body: new Uint8Array(16),
+          body: png16,
         }),
         env,
         ctx,
@@ -1304,11 +1337,115 @@ describe('andia shared media API (#126)', () => {
     assert.equal(noSecretRes.status, 503);
   });
 
+  it('validates image magic bytes and rejects spoofed or mismatched payloads (#148)', async () => {
+    const { env, deps, objects } = createSharedTestContext();
+    const { ctx } = createContext();
+    const created = await createSampleTrip(env, deps);
+
+    const htmlBytes = new TextEncoder().encode('<script>alert(1)</script>');
+    const spoofedHtml = await handleRequest(
+      new Request('https://andia.workers.dev/api/shared/media/bad-html', {
+        method: 'PUT',
+        headers: bearerHeaders(created.shareToken, '203.0.113.64', {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(htmlBytes.byteLength),
+        }),
+        body: htmlBytes,
+      }),
+      env,
+      ctx,
+      deps,
+    );
+    assert.equal(spoofedHtml.status, 415);
+
+    const truncatedBytes = new Uint8Array([0xff, 0xd8]);
+    const truncatedJpeg = await handleRequest(
+      new Request('https://andia.workers.dev/api/shared/media/bad-trunc', {
+        method: 'PUT',
+        headers: bearerHeaders(created.shareToken, '203.0.113.64', {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(truncatedBytes.byteLength),
+        }),
+        body: truncatedBytes,
+      }),
+      env,
+      ctx,
+      deps,
+    );
+    assert.equal(truncatedJpeg.status, 415);
+
+    const pngBytes = makePngBytes(12);
+    const mismatchPngAsJpeg = await handleRequest(
+      new Request('https://andia.workers.dev/api/shared/media/bad-mismatch', {
+        method: 'PUT',
+        headers: bearerHeaders(created.shareToken, '203.0.113.64', {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(pngBytes.byteLength),
+        }),
+        body: pngBytes,
+      }),
+      env,
+      ctx,
+      deps,
+    );
+    assert.equal(mismatchPngAsJpeg.status, 415);
+    assert.equal(objects.size, 0);
+
+    const validSamples: Array<{ id: string; mime: string; bytes: Uint8Array }> = [
+      { id: 'v-jpg', mime: 'image/jpeg', bytes: makeJpegBytes(8) },
+      { id: 'v-png', mime: 'image/png', bytes: makePngBytes(12) },
+      { id: 'v-webp', mime: 'image/webp', bytes: makeWebpBytes() },
+      { id: 'v-heic', mime: 'image/heic', bytes: makeHeicBytes('mif1') },
+    ];
+    for (const sample of validSamples) {
+      const upload = await handleRequest(
+        new Request(`https://andia.workers.dev/api/shared/media/${sample.id}`, {
+          method: 'PUT',
+          headers: bearerHeaders(created.shareToken, '203.0.113.64', {
+            'Content-Type': sample.mime,
+            'Content-Length': String(sample.bytes.byteLength),
+            'X-Place-Id': 'place-1',
+          }),
+          body: sample.bytes,
+        }),
+        env,
+        ctx,
+        deps,
+      );
+      assert.equal(upload.status, 200, `expected ${sample.mime} upload to succeed`);
+    }
+
+    const urlsRes = await handleRequest(
+      new Request('https://andia.workers.dev/api/shared/media/urls', {
+        method: 'POST',
+        headers: bearerHeaders(created.shareToken, '203.0.113.64', {
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({ mediaIds: validSamples.map((s) => s.id) }),
+      }),
+      env,
+      ctx,
+      deps,
+    );
+    assert.equal(urlsRes.status, 200);
+    const urlsBody = (await urlsRes.json()) as {
+      urls: Record<string, { originalUrl: string | null }>;
+    };
+    for (const sample of validSamples) {
+      const signed = urlsBody.urls[sample.id]?.originalUrl;
+      assert.ok(signed);
+      const dl = await handleRequest(new Request(signed), env, ctx, deps);
+      assert.equal(dl.status, 200);
+      assert.equal(dl.headers.get('content-type'), sample.mime);
+    }
+  });
+
   it('cleans up R2 objects and media_bytes on DELETE media, media tombstones, and DELETE /api/shared', async () => {
     const { raw, env, deps, objects } = createSharedTestContext();
     const { ctx } = createContext();
     const created = await createSampleTrip(env, deps);
-    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6]);
+    const bytes = makeJpegBytes(5);
+    const thumbBytes = makeJpegBytes(3);
 
     for (const mediaId of ['m-del-1', 'm-del-2', 'm-del-3']) {
       await handleRequest(
@@ -1330,10 +1467,10 @@ describe('andia shared media API (#126)', () => {
           method: 'PUT',
           headers: bearerHeaders(created.shareToken, '203.0.113.63', {
             'Content-Type': 'image/jpeg',
-            'Content-Length': '2',
+            'Content-Length': String(thumbBytes.byteLength),
             'X-Place-Id': 'place-1',
           }),
-          body: new Uint8Array([9, 8]),
+          body: thumbBytes,
         }),
         env,
         ctx,
