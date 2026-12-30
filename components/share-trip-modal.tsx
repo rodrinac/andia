@@ -19,6 +19,7 @@ import { buildShareLink, MAX_DISPLAY_NAME_LENGTH } from '@/store/sharing-state';
 import { useSharingStore } from '@/store/sharing-store';
 import type { MediaItem, PlacePin, Trip } from '@/types/trip';
 import { confirmDestructive } from '@/utils/confirm';
+import { formatMediaStorageUsage } from '@/utils/media-storage';
 import { createSharedTrip, deleteSharedTrip, rotateSharedTripLink } from '@/utils/shared-trip-api';
 
 type ShareTripModalProps = {
@@ -337,6 +338,10 @@ export function ShareTripModal({ visible, trip, places, media, onClose }: ShareT
                       </Text>
                     </View>
 
+                    <Text testID="share-modal-storage-usage" style={styles.storageUsageText}>
+                      Storage used: {formatMediaStorageUsage(record.mediaBytes ?? 0)}
+                    </Text>
+
                     <View style={styles.actionRow}>
                       <Pressable
                         testID="copy-share-link-button"
@@ -610,6 +615,12 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: Latte.blue,
     fontWeight: '500',
+  },
+  storageUsageText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Latte.subtext0,
   },
   actionRow: {
     flexDirection: 'row',

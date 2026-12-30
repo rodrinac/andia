@@ -6,8 +6,10 @@ import type { MediaItem } from '../types/trip.ts';
 import {
   buildIdbMediaUri,
   buildRelativeMediaPath,
+  buildSharedMediaUri,
   buildStoredFileName,
   extractIdbMediaKey,
+  formatMediaStorageUsage,
   getPersistenceFailureMessage,
   inferFileExtension,
   isEphemeralBlobUri,
@@ -15,9 +17,11 @@ import {
   isManagedMediaUri,
   isRelativeMediaUri,
   isSafeRelativeMediaPath,
+  isSharedMediaUri,
   joinUri,
   migrateLegacyAbsoluteMediaUri,
   normalizeDirectoryUri,
+  parseSharedMediaUri,
   persistMediaFiles,
   removeAllStoredMedia,
   removeStoredMediaFiles,
@@ -301,5 +305,19 @@ describe('getPersistenceFailureMessage', () => {
   it('explains the risk for one or many failed items', () => {
     assert.match(getPersistenceFailureMessage(1), /^1 item could not be saved/);
     assert.match(getPersistenceFailureMessage(3), /^3 items could not be saved/);
+  });
+});
+
+describe('shared-media URI and usage helpers', () => {
+  it('builds and parses shared-media:// URIs and formats storage usage', () => {
+    const uri = buildSharedMediaUri('trip 1', 'media/2');
+    assert.equal(uri, 'shared-media://trip_1/media_2');
+    assert.equal(isSharedMediaUri(uri), true);
+    assert.equal(isManagedMediaUri(uri), false);
+    assert.deepEqual(parseSharedMediaUri(uri), { localTripId: 'trip_1', mediaId: 'media_2' });
+    assert.equal(parseSharedMediaUri('idb://media/trip/file.jpg'), null);
+
+    assert.equal(formatMediaStorageUsage(0), '0.0 of 200 MB');
+    assert.equal(formatMediaStorageUsage(12.5 * 1024 * 1024), '12.5 of 200 MB');
   });
 });

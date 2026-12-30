@@ -26,6 +26,7 @@ export type SharedTripLinkRecord = {
   pendingChanges?: PendingSyncChange[];
   nextLocalSeq?: number;
   linkRevoked?: boolean;
+  uploadedMediaIds?: string[];
 };
 
 export type SharingState = {
@@ -59,7 +60,19 @@ export type SharingAction =
       rev: number;
       mediaBytes?: number;
     }
-  | { type: 'MARK_LINK_REVOKED'; localTripId: string };
+  | { type: 'MARK_LINK_REVOKED'; localTripId: string }
+  | {
+      type: 'MARK_MEDIA_UPLOADED';
+      localTripId: string;
+      mediaIds: string[];
+      mediaBytes?: number;
+    }
+  | {
+      type: 'REMOVE_UPLOADED_MEDIA_ID';
+      localTripId: string;
+      mediaId: string;
+      mediaBytes?: number;
+    };
 
 export const initialSharingState: SharingState = {
   displayName: '',
@@ -247,6 +260,53 @@ export function sharingReducer(state: SharingState, action: SharingAction): Shar
         },
       };
     }
+    case 'MARK_MEDIA_UPLOADED': {
+      const existing = state.byLocalTripId[action.localTripId];
+      if (!existing || action.mediaIds.length === 0) return state;
+      const merged = new Set(existing.uploadedMediaIds ?? []);
+      const prevSize = merged.size;
+      for (const id of action.mediaIds) {
+        if (id.trim().length > 0) merged.add(id);
+      }
+      const nextMediaBytes = action.mediaBytes ?? existing.mediaBytes;
+      if (merged.size === prevSize && nextMediaBytes === existing.mediaBytes) {
+        return state;
+      }
+      return {
+        ...state,
+        byLocalTripId: {
+          ...state.byLocalTripId,
+          [action.localTripId]: {
+            ...existing,
+            uploadedMediaIds: [...merged],
+            ...(nextMediaBytes !== undefined ? { mediaBytes: nextMediaBytes } : {}),
+          },
+        },
+      };
+    }
+    case 'REMOVE_UPLOADED_MEDIA_ID': {
+      const existing = state.byLocalTripId[action.localTripId];
+      if (!existing) return state;
+      const filtered = (existing.uploadedMediaIds ?? []).filter((id) => id !== action.mediaId);
+      const nextMediaBytes = action.mediaBytes ?? existing.mediaBytes;
+      if (
+        filtered.length === (existing.uploadedMediaIds?.length ?? 0) &&
+        nextMediaBytes === existing.mediaBytes
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        byLocalTripId: {
+          ...state.byLocalTripId,
+          [action.localTripId]: {
+            ...existing,
+            uploadedMediaIds: filtered,
+            ...(nextMediaBytes !== undefined ? { mediaBytes: nextMediaBytes } : {}),
+          },
+        },
+      };
+    }
     default:
       return state;
   }
@@ -313,6 +373,15 @@ function normalizeRecord(key: string, raw: unknown): SharedTripLinkRecord | null
       ? record.nextLocalSeq
       : maxPendingSeq + 1;
   const linkRevoked = record.linkRevoked === true;
+  const uploadedMediaIds = Array.isArray(record.uploadedMediaIds)
+    ? [
+        ...new Set(
+          record.uploadedMediaIds.filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0,
+          ),
+        ),
+      ]
+    : [];
 
   return {
     localTripId,
@@ -327,6 +396,7 @@ function normalizeRecord(key: string, raw: unknown): SharedTripLinkRecord | null
     ...(pendingChanges.length > 0 ? { pendingChanges } : {}),
     ...(nextLocalSeq > 1 ? { nextLocalSeq } : {}),
     ...(linkRevoked ? { linkRevoked: true } : {}),
+    ...(uploadedMediaIds.length > 0 ? { uploadedMediaIds } : {}),
   };
 }
 

@@ -16,13 +16,21 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
   },
-  webServer: {
-    command: 'npx expo start --web --port 4173',
-    env: { CI: '1', EXPO_NO_TELEMETRY: '1' },
-    url: 'http://127.0.0.1:4173',
-    timeout: 180000,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'node scripts/start-e2e-worker.mjs',
+      url: 'http://127.0.0.1:8787/health',
+      timeout: 60000,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'npx expo start --web --port 4173',
+      env: { CI: '1', EXPO_NO_TELEMETRY: '1' },
+      url: 'http://127.0.0.1:4173',
+      timeout: 180000,
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
   projects: [
     {
       name: 'chromium',

@@ -44,16 +44,19 @@ export type TripAction =
   | { type: 'REORDER_MEDIA'; placePinId: string; orderedIds: string[] }
   | { type: 'TOGGLE_MEDIA_HIGHLIGHT'; id: string }
   | { type: 'REORDER_STORY'; tripId: string; orderedIds: string[] }
-  | { type: 'IMPORT_SHARED_TRIP'; trip: Trip; places: PlacePin[] }
+  | { type: 'IMPORT_SHARED_TRIP'; trip: Trip; places: PlacePin[]; media?: MediaItem[] }
   | {
       type: 'APPLY_REMOTE_CHANGES';
       localTripId: string;
       tripUpdate?: Trip;
       placeUpserts: PlacePin[];
       placeDeleteIds: string[];
+      mediaUpserts?: MediaItem[];
       mediaMetaUpdates?: Array<{ id: string; updatedAt?: string; updatedBy?: string }>;
       mediaDeleteIds?: string[];
     }
+  | { type: 'CACHE_SHARED_MEDIA'; id: string; uri?: string; thumbUri?: string }
+  | { type: 'REMOVE_REJECTED_MEDIA'; id: string }
   | { type: 'LOAD_DATA'; state: TripState };
 
 export const initialState: TripState = {
@@ -336,7 +339,8 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
         media,
       };
     }
-    case 'REMOVE_MEDIA': {
+    case 'REMOVE_MEDIA':
+    case 'REMOVE_REJECTED_MEDIA': {
       const target = state.media.find((item) => item.id === action.id);
       if (!target) return state;
 
@@ -429,15 +433,59 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
           .map((place) => place.id),
       );
       const places = [...otherPlaces, ...action.places];
-      const media =
+      let media =
         removedPlaceIds.size === 0
-          ? state.media
+          ? [...state.media]
           : state.media.filter((item) => !removedPlaceIds.has(item.placePinId));
+
+      if (action.media && action.media.length > 0) {
+        const existingById = new Map(media.map((item) => [item.id, item]));
+        for (const incoming of action.media) {
+          if (!importedPlaceIds.has(incoming.placePinId)) continue;
+          const existing = existingById.get(incoming.id);
+          if (existing) {
+            media = media.map((item) =>
+              item.id === incoming.id
+                ? {
+                    ...incoming,
+                    uri: existing.uri,
+                    ...(existing.thumbUri ? { thumbUri: existing.thumbUri } : {}),
+                  }
+                : item,
+            );
+          } else if (canAddMediaToPlace(media, incoming.placePinId)) {
+            media.push(incoming);
+            existingById.set(incoming.id, incoming);
+          }
+        }
+      }
+
       return {
         trips,
         activeTripId: action.trip.id,
         places,
         media,
+      };
+    }
+    case 'CACHE_SHARED_MEDIA': {
+      const existing = state.media.find((item) => item.id === action.id);
+      if (!existing) return state;
+      const nextUri = action.uri ?? existing.uri;
+      const nextThumbUri = action.thumbUri ?? existing.thumbUri;
+      if (nextUri === existing.uri && nextThumbUri === existing.thumbUri) {
+        return state;
+      }
+      return {
+        ...state,
+        media: state.media.map((item) =>
+          item.id === action.id
+            ? {
+                ...item,
+                uri: nextUri,
+                ...(nextThumbUri !== undefined ? { thumbUri: nextThumbUri } : {}),
+              }
+            : item,
+        ),
       };
     }
     case 'APPLY_REMOTE_CHANGES': {
@@ -520,6 +568,46 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
         });
       }
 
+      if (action.mediaUpserts && action.mediaUpserts.length > 0) {
+        const placeIdsForTrip = new Set(
+          places.filter((place) => place.tripId === action.localTripId).map((place) => place.id),
+        );
+        const affectedPlaceIds = new Set<string>();
+        for (const incoming of action.mediaUpserts) {
+          if (!placeIdsForTrip.has(incoming.placePinId)) continue;
+          const existingIndex = media.findIndex((item) => item.id === incoming.id);
+          if (existingIndex >= 0) {
+            const existing = media[existingIndex];
+            const merged: MediaItem = {
+              ...existing,
+              placePinId: incoming.placePinId,
+              sortOrder: incoming.sortOrder,
+              ...(incoming.caption !== undefined ? { caption: incoming.caption } : {}),
+              ...(incoming.isHighlight !== undefined ? { isHighlight: incoming.isHighlight } : {}),
+              ...(incoming.storyOrder !== undefined ? { storyOrder: incoming.storyOrder } : {}),
+              ...(incoming.updatedAt !== undefined ? { updatedAt: incoming.updatedAt } : {}),
+              ...(incoming.updatedBy !== undefined ? { updatedBy: incoming.updatedBy } : {}),
+            };
+            media = media.map((item, idx) => (idx === existingIndex ? merged : item));
+            affectedPlaceIds.add(incoming.placePinId);
+            if (existing.placePinId !== incoming.placePinId) {
+              affectedPlaceIds.add(existing.placePinId);
+            }
+          } else if (canAddMediaToPlace(media, incoming.placePinId)) {
+            media = [...media, incoming];
+            affectedPlaceIds.add(incoming.placePinId);
+          }
+        }
+        if (affectedPlaceIds.size > 0) {
+          const untouched = media.filter((item) => !affectedPlaceIds.has(item.placePinId));
+          const renumbered: MediaItem[] = [];
+          for (const placeId of affectedPlaceIds) {
+            renumbered.push(...renumberItems(getMediaForPlace(media, placeId)));
+          }
+          media = [...untouched, ...renumbered];
+        }
+      }
+
       return {
         ...state,
         trips,
@@ -592,6 +680,7 @@ function isMediaItem(value: unknown): value is MediaItem {
     (item.type === 'photo' || item.type === 'video') &&
     typeof item.uri === 'string' &&
     item.uri.length > 0 &&
+    (item.thumbUri === undefined || typeof item.thumbUri === 'string') &&
     typeof item.createdAt === 'string' &&
     (item.caption === undefined || typeof item.caption === 'string') &&
     typeof item.sortOrder === 'number' &&
@@ -616,8 +705,18 @@ function normalizeMedia(rawMedia: unknown): MediaItem[] {
     seenIds.add(entry.id);
     const cleanedMeta = sanitizeSyncMeta(entry);
     const migratedUri = migrateLegacyAbsoluteMediaUri(cleanedMeta.uri);
+    const migratedThumbUri =
+      cleanedMeta.thumbUri !== undefined
+        ? migrateLegacyAbsoluteMediaUri(cleanedMeta.thumbUri)
+        : undefined;
     const migrated =
-      migratedUri === cleanedMeta.uri ? cleanedMeta : { ...cleanedMeta, uri: migratedUri };
+      migratedUri === cleanedMeta.uri && migratedThumbUri === cleanedMeta.thumbUri
+        ? cleanedMeta
+        : {
+            ...cleanedMeta,
+            uri: migratedUri,
+            ...(migratedThumbUri !== undefined ? { thumbUri: migratedThumbUri } : {}),
+          };
     const unavailable = migrated.unavailable === true || isEphemeralBlobUri(migrated.uri);
     const sanitized = unavailable
       ? { ...withoutHighlight(migrated), unavailable: true }

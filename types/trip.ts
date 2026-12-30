@@ -45,6 +45,8 @@ export interface MediaItem {
   placePinId: string;
   type: 'photo' | 'video';
   uri: string;
+  /** Locally cached thumbnail URI for remote shared photos before the full-res original is downloaded on demand. */
+  thumbUri?: string;
   createdAt: string;
   caption?: string;
   sortOrder: number;

@@ -37,6 +37,8 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # Starts both the local Wrangler Worker (scripts/start-e2e-worker.mjs with
+      # local D1/R2, no external credentials) and the Expo web dev server.
       # Includes tests/e2e/web/onboarding.visual.spec.ts. Baselines are committed;
       # this job compares screenshots and does not pass --update-snapshots.
       - name: Run Playwright tests

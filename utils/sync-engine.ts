@@ -5,7 +5,9 @@ import type {
 } from '../store/sharing-state.ts';
 import type { TripAction, TripState } from '../store/trip-state.ts';
 import type { MediaItem, PlacePin, Trip } from '../types/trip.ts';
+import { isSharedMediaUri } from './media-storage.ts';
 import {
+  parseRemoteMediaEntity,
   parseRemotePlaceEntity,
   parseRemoteTripEntity,
   sanitizeEntityId,
@@ -34,9 +36,34 @@ export type RemoteMergePayload = {
   tripUpdate?: Trip;
   placeUpserts: PlacePin[];
   placeDeleteIds: string[];
+  mediaUpserts?: MediaItem[];
   mediaMetaUpdates?: Array<{ id: string; updatedAt?: string; updatedBy?: string }>;
   mediaDeleteIds?: string[];
 };
+
+/**
+ * Returns local available photos belonging to `record.localTripId` that have not
+ * yet been uploaded to R2 (excludes videos, unavailable items, and remote placeholders).
+ */
+export function findUnuploadedSharedPhotos(
+  record: SharedTripLinkRecord,
+  tripState: TripState,
+): MediaItem[] {
+  const uploaded = new Set(record.uploadedMediaIds ?? []);
+  const tripPlaceIds = new Set(
+    tripState.places
+      .filter((place) => place.tripId === record.localTripId)
+      .map((place) => place.id),
+  );
+  return tripState.media.filter(
+    (item) =>
+      item.type === 'photo' &&
+      !item.unavailable &&
+      !isSharedMediaUri(item.uri) &&
+      tripPlaceIds.has(item.placePinId) &&
+      !uploaded.has(item.id),
+  );
+}
 
 export function computeBackoffMs(failureCount: number): number {
   if (failureCount <= 0) return SYNC_BACKOFF_BASE_MS;
@@ -203,6 +230,7 @@ export function buildPushBatchFromPending(
       .map((place) => [place.id, place]),
   );
   const mediaById = new Map(tripState.media.map((item) => [item.id, item]));
+  const uploadedIds = new Set(record.uploadedMediaIds ?? []);
 
   const payloads: SharedChangePayload[] = [];
   for (const entry of pending) {
@@ -243,7 +271,8 @@ export function buildPushBatchFromPending(
       !placesById.has(mediaItem.placePinId)
     ) {
       payloads.push({ kind: 'media', id: mediaEntityId, deleted: true });
-    } else {
+    } else if (uploadedIds.has(mediaItem.id) || isSharedMediaUri(mediaItem.uri)) {
+      // Wait until the R2 photo blob finishes uploading before publishing metadata.
       payloads.push({
         kind: 'media',
         id: mediaEntityId,
@@ -287,6 +316,7 @@ export function buildRemoteMergeAction(
   let tripUpdate: Trip | undefined;
   const placeUpserts: PlacePin[] = [];
   const placeDeleteIds: string[] = [];
+  const mediaUpserts: MediaItem[] = [];
   const mediaMetaUpdates: Array<{ id: string; updatedAt?: string; updatedBy?: string }> = [];
   const mediaDeleteIds: string[] = [];
 
@@ -318,11 +348,16 @@ export function buildRemoteMergeAction(
     if (entity.deleted) {
       mediaDeleteIds.push(entity.id);
     } else {
-      mediaMetaUpdates.push({
-        id: entity.id,
-        ...(entity.updatedAt ? { updatedAt: entity.updatedAt } : {}),
-        ...(entity.updatedBy ? { updatedBy: entity.updatedBy } : {}),
-      });
+      const parsedMedia = parseRemoteMediaEntity(entity, localTripId);
+      if (parsedMedia) {
+        mediaUpserts.push(parsedMedia);
+      } else {
+        mediaMetaUpdates.push({
+          id: entity.id,
+          ...(entity.updatedAt ? { updatedAt: entity.updatedAt } : {}),
+          ...(entity.updatedBy ? { updatedBy: entity.updatedBy } : {}),
+        });
+      }
     }
   }
 
@@ -330,6 +365,7 @@ export function buildRemoteMergeAction(
     !tripUpdate &&
     placeUpserts.length === 0 &&
     placeDeleteIds.length === 0 &&
+    mediaUpserts.length === 0 &&
     mediaMetaUpdates.length === 0 &&
     mediaDeleteIds.length === 0
   ) {
@@ -342,6 +378,7 @@ export function buildRemoteMergeAction(
     ...(tripUpdate ? { tripUpdate } : {}),
     placeUpserts,
     placeDeleteIds,
+    ...(mediaUpserts.length > 0 ? { mediaUpserts } : {}),
     ...(mediaMetaUpdates.length > 0 ? { mediaMetaUpdates } : {}),
     ...(mediaDeleteIds.length > 0 ? { mediaDeleteIds } : {}),
   };

@@ -7,6 +7,7 @@ import type {
   Trip,
 } from '../types/trip.ts';
 import { AndiaApiError, requestJson } from './andia-api.ts';
+import { buildSharedMediaUri } from './media-storage.ts';
 
 export type SharedRole = 'owner' | 'editor' | 'viewer';
 export type SharedEntityKind = 'trip' | 'place' | 'media';
@@ -68,8 +69,22 @@ export type SharedTripPreview = {
   rev: number;
   trip: Trip;
   places: PlacePin[];
+  media: MediaItem[];
   stopCount: number;
   photoCount: number;
+};
+
+export type SharedMediaUploadResponse = {
+  mediaId: string;
+  variant: 'original' | 'thumb';
+  bytes: number;
+  tripMediaBytes: number;
+  tripMediaQuotaBytes: number;
+};
+
+export type SharedMediaUrlsResponse = {
+  expiresAt: string;
+  urls: Record<string, { originalUrl: string | null; thumbUrl: string | null }>;
 };
 
 type ApiOptions = {
@@ -265,6 +280,50 @@ export function parseRemotePlaceEntity(
   };
 }
 
+export function parseRemoteMediaEntity(
+  entity: SharedEntity,
+  localTripId: string,
+  fallbackSortOrder = 0,
+): MediaItem | null {
+  if (entity.kind !== 'media' || entity.deleted || !isPlainObject(entity.data)) {
+    return null;
+  }
+  const data = entity.data;
+  const placePinId =
+    typeof data.placeId === 'string' && data.placeId.trim().length > 0
+      ? data.placeId.trim()
+      : typeof data.placePinId === 'string' && data.placePinId.trim().length > 0
+        ? data.placePinId.trim()
+        : '';
+  if (!placePinId) return null;
+
+  return {
+    id: entity.id,
+    placePinId,
+    type: 'photo',
+    uri: buildSharedMediaUri(localTripId, entity.id),
+    createdAt:
+      typeof data.createdAt === 'string' && data.createdAt.trim().length > 0
+        ? data.createdAt
+        : entity.updatedAt,
+    sortOrder:
+      typeof data.sortOrder === 'number' && Number.isFinite(data.sortOrder)
+        ? data.sortOrder
+        : fallbackSortOrder,
+    ...(typeof data.caption === 'string' && data.caption.length > 0
+      ? { caption: data.caption }
+      : {}),
+    ...(data.isHighlight === true ? { isHighlight: true } : {}),
+    ...(typeof data.storyOrder === 'number' &&
+    Number.isFinite(data.storyOrder) &&
+    data.storyOrder >= 0
+      ? { storyOrder: data.storyOrder }
+      : {}),
+    ...(entity.updatedAt ? { updatedAt: entity.updatedAt } : {}),
+    ...(entity.updatedBy ? { updatedBy: entity.updatedBy } : {}),
+  };
+}
+
 /**
  * Serializes local trip, stops, and photo metadata (excluding local URIs, videos,
  * unavailable items, and any local tokens) for `POST /api/shared`.
@@ -334,9 +393,13 @@ export function parseSharedTripPreview(
     }
   }
 
-  const photoCount = snapshot.entities.filter(
-    (entry) => entry.kind === 'media' && !entry.deleted,
-  ).length;
+  const media: MediaItem[] = [];
+  for (const entity of snapshot.entities) {
+    const parsed = parseRemoteMediaEntity(entity, trip.id, media.length);
+    if (parsed) {
+      media.push(parsed);
+    }
+  }
 
   return {
     tripId: snapshot.tripId,
@@ -344,8 +407,9 @@ export function parseSharedTripPreview(
     rev: snapshot.rev,
     trip,
     places,
+    media,
     stopCount: places.length,
-    photoCount,
+    photoCount: media.length,
   };
 }
 
@@ -574,4 +638,125 @@ export async function deleteSharedTrip(
   }
 
   return { tripId: payload.tripId, deleted: Boolean(payload.deleted) };
+}
+
+export async function uploadSharedMedia(
+  token: string,
+  input: {
+    mediaId: string;
+    variant: 'original' | 'thumb';
+    bytes: Uint8Array;
+    mime: string;
+    placeId?: string;
+  },
+  options: ApiOptions = {},
+): Promise<SharedMediaUploadResponse> {
+  const safeMediaId = encodeURIComponent(sanitizeEntityId(input.mediaId, input.mediaId));
+  const path =
+    input.variant === 'thumb'
+      ? `/shared/media/${safeMediaId}/thumb`
+      : `/shared/media/${safeMediaId}`;
+
+  const bodyBytes = new Uint8Array(input.bytes.byteLength);
+  bodyBytes.set(input.bytes);
+
+  const headers: Record<string, string> = {
+    ...bearerAuthHeader(token),
+    'Content-Type': input.mime,
+    ...(input.placeId ? { 'X-Place-Id': sanitizeEntityId(input.placeId, input.placeId) } : {}),
+    // Browsers manage Content-Length automatically and forbid setting it manually on fetch.
+    ...(typeof window === 'undefined' ? { 'Content-Length': String(bodyBytes.byteLength) } : {}),
+  };
+
+  const payload = await requestJson<Partial<SharedMediaUploadResponse>>(
+    path,
+    {
+      method: 'PUT',
+      headers,
+      body: bodyBytes,
+      signal: options.signal,
+    },
+    options,
+  );
+
+  if (
+    typeof payload?.mediaId !== 'string' ||
+    typeof payload.bytes !== 'number' ||
+    typeof payload.tripMediaBytes !== 'number'
+  ) {
+    throw new AndiaApiError('Shared media upload returned an incomplete response.', 502);
+  }
+
+  return {
+    mediaId: payload.mediaId,
+    variant: input.variant,
+    bytes: payload.bytes,
+    tripMediaBytes: payload.tripMediaBytes,
+    tripMediaQuotaBytes:
+      typeof payload.tripMediaQuotaBytes === 'number'
+        ? payload.tripMediaQuotaBytes
+        : 200 * 1024 * 1024,
+  };
+}
+
+export async function deleteSharedMediaObject(
+  token: string,
+  mediaId: string,
+  options: ApiOptions = {},
+): Promise<{ mediaId: string; deleted: boolean; tripMediaBytes: number }> {
+  const safeMediaId = encodeURIComponent(sanitizeEntityId(mediaId, mediaId));
+  const payload = await requestJson<{
+    mediaId?: unknown;
+    deleted?: unknown;
+    tripMediaBytes?: unknown;
+  }>(
+    `/shared/media/${safeMediaId}`,
+    {
+      method: 'DELETE',
+      headers: bearerAuthHeader(token),
+      signal: options.signal,
+    },
+    options,
+  );
+
+  return {
+    mediaId: typeof payload?.mediaId === 'string' ? payload.mediaId : mediaId,
+    deleted: Boolean(payload?.deleted),
+    tripMediaBytes: typeof payload?.tripMediaBytes === 'number' ? payload.tripMediaBytes : 0,
+  };
+}
+
+export async function fetchSharedMediaUrls(
+  token: string,
+  mediaIds: string[],
+  options: ApiOptions = {},
+): Promise<SharedMediaUrlsResponse> {
+  const sanitized = [...new Set(mediaIds.map((id) => sanitizeEntityId(id, id)))].slice(0, 100);
+  const payload = await requestJson<Partial<SharedMediaUrlsResponse>>(
+    '/shared/media/urls',
+    {
+      method: 'POST',
+      headers: {
+        ...bearerAuthHeader(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ mediaIds: sanitized }),
+      signal: options.signal,
+    },
+    options,
+  );
+
+  if (
+    typeof payload?.expiresAt !== 'string' ||
+    !payload.urls ||
+    typeof payload.urls !== 'object' ||
+    Array.isArray(payload.urls)
+  ) {
+    throw new AndiaApiError('Unable to fetch signed media URLs.', 502);
+  }
+
+  return {
+    expiresAt: payload.expiresAt,
+    urls: payload.urls as SharedMediaUrlsResponse['urls'],
+  };
 }

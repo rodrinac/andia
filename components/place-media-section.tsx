@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Latte } from '@/constants/theme';
+import { useSharingStore } from '@/store/sharing-store';
+import { useSyncActions } from '@/store/sync-store';
 import { generateId, MAX_MEDIA_PER_PLACE } from '@/store/trip-store';
 import type { MediaItem } from '@/types/trip';
 import {
@@ -21,6 +23,7 @@ import { moveMediaId, sortMediaForGallery } from '@/utils/media-gallery';
 import { mediaStorageAdapter, supportsDurableMedia } from '@/utils/media-file-system';
 import { pickAndPersistReplacementMedia } from '@/utils/media-replace';
 import {
+  formatMediaStorageUsage,
   getPersistenceFailureMessage,
   persistMediaFiles,
   UNSUPPORTED_STORAGE_NOTE,
@@ -52,6 +55,13 @@ export function PlaceMediaSection({
   onReorderMedia,
   onToggleHighlight,
 }: PlaceMediaSectionProps) {
+  const { state: sharingState } = useSharingStore();
+  const { mediaUploadById, placeMediaErrorById, retryMediaUpload, dismissPlaceMediaError } =
+    useSyncActions();
+  const sharingRecord = sharingState.byLocalTripId[tripId];
+  const isSharedTrip = Boolean(sharingRecord);
+  const placeSyncError = placeMediaErrorById[placeId] ?? null;
+
   const [isPicking, setIsPicking] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<MediaFeedback | null>(null);
@@ -166,8 +176,16 @@ export function PlaceMediaSection({
         }
       }
 
-      if (storedItems.length > 0) {
-        onAddMedia(storedItems);
+      const author = sharingState.displayName.trim();
+      const stampedItems =
+        isSharedTrip && author
+          ? storedItems.map((item) =>
+              item.type === 'photo' ? { ...item, updatedBy: author } : item,
+            )
+          : storedItems;
+
+      if (stampedItems.length > 0) {
+        onAddMedia(stampedItems);
       }
 
       if (failedToStore > 0) {
@@ -223,15 +241,51 @@ export function PlaceMediaSection({
     <View testID="place-media-section" style={styles.section}>
       <View style={styles.headerRow}>
         <Text style={styles.sectionTitle}>Photos & Videos</Text>
-        <View
-          testID="media-count-badge"
-          style={[styles.countBadge, isAtLimit && styles.countBadgeFull]}
-        >
-          <Text style={[styles.countBadgeText, isAtLimit && styles.countBadgeTextFull]}>
-            {media.length} / {MAX_MEDIA_PER_PLACE}
-          </Text>
+        <View style={styles.headerBadges}>
+          {isSharedTrip ? (
+            <View testID="shared-media-usage" style={styles.usageBadge}>
+              <Text style={styles.usageBadgeText}>
+                {formatMediaStorageUsage(sharingRecord?.mediaBytes ?? 0)}
+              </Text>
+            </View>
+          ) : null}
+          <View
+            testID="media-count-badge"
+            style={[styles.countBadge, isAtLimit && styles.countBadgeFull]}
+          >
+            <Text style={[styles.countBadgeText, isAtLimit && styles.countBadgeTextFull]}>
+              {media.length} / {MAX_MEDIA_PER_PLACE}
+            </Text>
+          </View>
         </View>
       </View>
+
+      {placeSyncError ? (
+        <View
+          testID="media-sync-error"
+          accessibilityRole="alert"
+          style={[styles.feedbackBanner, styles.feedbackError]}
+        >
+          <MaterialIcons
+            name="error-outline"
+            size={18}
+            color={Latte.red}
+            style={styles.feedbackIcon}
+          />
+          <View style={styles.feedbackBody}>
+            <Text style={[styles.feedbackText, styles.feedbackTextError]}>{placeSyncError}</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss sync error"
+            onPress={() => dismissPlaceMediaError(placeId)}
+            hitSlop={8}
+            style={styles.dismissButton}
+          >
+            <MaterialIcons name="close" size={16} color={Latte.overlay1} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {feedback ? (
         <View
@@ -304,6 +358,7 @@ export function PlaceMediaSection({
                     const isUnavailable =
                       Boolean(item.unavailable) ||
                       Boolean(failedMediaKeys[`${item.id}:${item.uri}`]);
+                    const uploadState = mediaUploadById[item.id];
                     return (
                       <View key={item.id} style={styles.tile}>
                         {isUnavailable ? (
@@ -335,10 +390,22 @@ export function PlaceMediaSection({
                                     <MaterialIcons name="videocam" size={12} color={Latte.white} />
                                     <Text style={styles.videoBadgeText}>Video</Text>
                                   </View>
+                                  {isSharedTrip ? (
+                                    <View
+                                      testID="video-local-only-badge"
+                                      style={styles.localOnlyBadge}
+                                    >
+                                      <Text style={styles.localOnlyBadgeText}>
+                                        Only on this device
+                                      </Text>
+                                    </View>
+                                  ) : null}
                                 </View>
                               ) : (
                                 <ResolvedMediaImage
                                   uri={item.uri}
+                                  mediaItem={item}
+                                  tripId={tripId}
                                   style={styles.photoImage}
                                   contentFit="cover"
                                   accessibilityLabel={`Photo ${index + 1}`}
@@ -346,6 +413,32 @@ export function PlaceMediaSection({
                                 />
                               )}
                             </Pressable>
+                            {item.type === 'photo' && isSharedTrip && item.updatedBy ? (
+                              <View testID={`media-uploader-${index}`} style={styles.uploaderBadge}>
+                                <Text style={styles.uploaderBadgeText} numberOfLines={1}>
+                                  {item.updatedBy}
+                                </Text>
+                              </View>
+                            ) : null}
+                            {uploadState?.status === 'uploading' ? (
+                              <View
+                                testID={`media-upload-status-${index}`}
+                                style={styles.uploadStatusOverlay}
+                              >
+                                <Text style={styles.uploadStatusText}>Uploading…</Text>
+                              </View>
+                            ) : uploadState?.status === 'error' ? (
+                              <Pressable
+                                testID={`media-upload-retry-${index}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Retry uploading photo ${index + 1}`}
+                                onPress={() => retryMediaUpload(tripId, item.id)}
+                                style={styles.uploadRetryOverlay}
+                              >
+                                <MaterialIcons name="refresh" size={12} color={Latte.white} />
+                                <Text style={styles.uploadStatusText}>Retry</Text>
+                              </Pressable>
+                            ) : null}
                             <Pressable
                               testID={`media-highlight-toggle-${index}`}
                               accessibilityRole="button"
@@ -454,6 +547,8 @@ export function PlaceMediaSection({
         visible={viewerId !== null}
         media={orderedMedia}
         activeId={viewerId}
+        tripId={tripId}
+        isSharedTrip={isSharedTrip}
         onChangeActive={setViewerId}
         onClose={() => setViewerId(null)}
         onUpdateCaption={handleCaption}
@@ -488,6 +583,77 @@ const styles = StyleSheet.create({
     color: Latte.subtext1,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  headerBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  usageBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: Latte.mauve + '16',
+  },
+  usageBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Latte.mauve,
+  },
+  localOnlyBadge: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(17, 17, 27, 0.72)',
+  },
+  localOnlyBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: Latte.white,
+  },
+  uploaderBadge: {
+    position: 'absolute',
+    left: 7,
+    bottom: 7,
+    maxWidth: '72%',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(17, 17, 27, 0.62)',
+  },
+  uploaderBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: Latte.white,
+  },
+  uploadStatusOverlay: {
+    position: 'absolute',
+    right: 7,
+    bottom: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(136, 57, 239, 0.85)',
+  },
+  uploadRetryOverlay: {
+    position: 'absolute',
+    right: 7,
+    bottom: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(210, 15, 57, 0.9)',
+  },
+  uploadStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Latte.white,
   },
   countBadge: {
     paddingHorizontal: 9,

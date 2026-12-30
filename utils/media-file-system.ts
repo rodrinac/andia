@@ -71,5 +71,24 @@ export const mediaStorageAdapter: MediaStorageAdapter = {
   },
 };
 
+/** Writes raw bytes into app documents under `relativePath` and returns the portable relative URI. */
+export async function saveBytesToManagedMedia(
+  bytes: Uint8Array,
+  relativePath: string,
+  _mimeType: string,
+): Promise<string> {
+  const destination = nativeFileForRelativePath(relativePath);
+  const parent = destination.parentDirectory;
+  if (!parent.exists) {
+    parent.create({ intermediates: true, idempotent: true });
+  }
+  if (destination.exists) {
+    destination.delete();
+  }
+  destination.create({ intermediates: true, overwrite: true });
+  destination.write(bytes);
+  return relativePath;
+}
+
 /** Native builds copy media into app documents and store relative paths. */
 export const supportsDurableMedia = true;

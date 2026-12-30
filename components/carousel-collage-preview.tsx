@@ -65,6 +65,8 @@ function CollageTile({
       ) : (
         <ResolvedMediaImage
           uri={media.uri}
+          mediaItem={media}
+          tripId={place.tripId}
           unavailable={media.unavailable}
           style={styles.tileImage}
           contentFit="cover"
@@ -139,6 +141,8 @@ export function CarouselCollagePreview({
             ) : (
               <ResolvedMediaImage
                 uri={activeEntry.media.uri}
+                mediaItem={activeEntry.media}
+                tripId={activeEntry.place.tripId}
                 unavailable={activeEntry.media.unavailable}
                 style={styles.tileImage}
                 contentFit="cover"
