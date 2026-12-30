@@ -7,9 +7,11 @@ import {
   buildInitialSharedEntities,
   createSharedTrip,
   deleteSharedTrip,
+  fetchSharedTripChanges,
   fetchSharedTripSnapshot,
   isValidShareToken,
   parseSharedTripPreview,
+  pushSharedTripChanges,
   rotateSharedTripLink,
 } from './shared-trip-api.ts';
 
@@ -266,5 +268,60 @@ describe('shared-trip-api', () => {
         }),
       (error: unknown) => error instanceof AndiaApiError && error.status === 404,
     );
+  });
+
+  it('fetches and pushes revisioned changes with Bearer auth', async () => {
+    const shareToken = 'shareToken1234567890CD';
+
+    const pushed = await pushSharedTripChanges(
+      shareToken,
+      {
+        author: 'Ana',
+        changes: [{ kind: 'place', id: 'place-1', data: { title: 'Updated' } }],
+      },
+      {
+        baseUrl: 'https://andia.workers.dev/api',
+        fetchImpl: async (url, init) => {
+          assert.equal(String(url), 'https://andia.workers.dev/api/shared/changes');
+          assert.equal(init?.method, 'POST');
+          assert.equal(new Headers(init?.headers).get('Authorization'), `Bearer ${shareToken}`);
+          return new Response(
+            JSON.stringify({ tripId: 'trp_1', rev: 2, mediaBytes: 0, entities: [] }),
+            { status: 200 },
+          );
+        },
+      },
+    );
+    assert.equal(pushed.rev, 2);
+
+    const pulled = await fetchSharedTripChanges(
+      shareToken,
+      { since: 2, limit: 50 },
+      {
+        baseUrl: 'https://andia.workers.dev/api',
+        fetchImpl: async (url, init) => {
+          assert.equal(
+            String(url),
+            'https://andia.workers.dev/api/shared/changes?since=2&limit=50',
+          );
+          assert.equal(init?.method, 'GET');
+          assert.equal(new Headers(init?.headers).get('Authorization'), `Bearer ${shareToken}`);
+          return new Response(
+            JSON.stringify({
+              tripId: 'trp_1',
+              rev: 3,
+              since: 2,
+              nextSince: 3,
+              hasMore: false,
+              mediaBytes: 0,
+              changes: [],
+            }),
+            { status: 200 },
+          );
+        },
+      },
+    );
+    assert.equal(pulled.nextSince, 3);
+    assert.equal(pulled.hasMore, false);
   });
 });

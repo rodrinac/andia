@@ -10,9 +10,10 @@ export const STORAGE_KEY = 'andia_trip_data';
  * - v0 (unversioned legacy): `{ trip, places }`
  * - v1 (unversioned pre-media): `{ trips, activeTripId, places }`
  * - v2: `{ schemaVersion: 2, trips, activeTripId, places, media }` (absolute native URIs)
- * - v3 (current): `{ schemaVersion: 3, trips, activeTripId, places, media }` (relative native media paths `media/...` and web IndexedDB URIs `idb://media/...`)
+ * - v3: `{ schemaVersion: 3, trips, activeTripId, places, media }` (relative native media paths `media/...` and web IndexedDB URIs `idb://media/...`)
+ * - v4 (current): `{ schemaVersion: 4, trips, activeTripId, places, media }` (adds optional `updatedAt`/`updatedBy` sync metadata on trips, places, and media)
  */
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const MAX_MEDIA_PER_PLACE = 4;
 
@@ -44,6 +45,15 @@ export type TripAction =
   | { type: 'TOGGLE_MEDIA_HIGHLIGHT'; id: string }
   | { type: 'REORDER_STORY'; tripId: string; orderedIds: string[] }
   | { type: 'IMPORT_SHARED_TRIP'; trip: Trip; places: PlacePin[] }
+  | {
+      type: 'APPLY_REMOTE_CHANGES';
+      localTripId: string;
+      tripUpdate?: Trip;
+      placeUpserts: PlacePin[];
+      placeDeleteIds: string[];
+      mediaMetaUpdates?: Array<{ id: string; updatedAt?: string; updatedBy?: string }>;
+      mediaDeleteIds?: string[];
+    }
   | { type: 'LOAD_DATA'; state: TripState };
 
 export const initialState: TripState = {
@@ -430,6 +440,93 @@ export function tripReducer(state: TripState, action: TripAction): TripState {
         media,
       };
     }
+    case 'APPLY_REMOTE_CHANGES': {
+      if (!state.trips.some((trip) => trip.id === action.localTripId)) {
+        return state;
+      }
+
+      const trips = action.tripUpdate
+        ? state.trips.map((trip) =>
+            trip.id === action.localTripId
+              ? { ...action.tripUpdate!, id: action.localTripId }
+              : trip,
+          )
+        : state.trips;
+
+      const deletePlaceSet = new Set(action.placeDeleteIds);
+      const removedPlaceIds = new Set<string>();
+      for (const place of state.places) {
+        if (place.tripId === action.localTripId && deletePlaceSet.has(place.id)) {
+          removedPlaceIds.add(place.id);
+        }
+      }
+
+      let places =
+        removedPlaceIds.size === 0
+          ? [...state.places]
+          : state.places.filter((place) => !removedPlaceIds.has(place.id));
+
+      for (const upsert of action.placeUpserts) {
+        const normalizedPlace: PlacePin = { ...upsert, tripId: action.localTripId };
+        const existingIndex = places.findIndex((place) => place.id === normalizedPlace.id);
+        if (existingIndex >= 0) {
+          places[existingIndex] = normalizedPlace;
+        } else {
+          places.push(normalizedPlace);
+        }
+      }
+
+      let media = state.media;
+      const deleteMediaSet = new Set(action.mediaDeleteIds ?? []);
+      if (removedPlaceIds.size > 0 || deleteMediaSet.size > 0) {
+        const affectedPlaceIds = new Set<string>();
+        let removedHighlight = false;
+        const surviving: MediaItem[] = [];
+        for (const item of media) {
+          if (removedPlaceIds.has(item.placePinId) || deleteMediaSet.has(item.id)) {
+            if (item.isHighlight) removedHighlight = true;
+            if (!removedPlaceIds.has(item.placePinId)) {
+              affectedPlaceIds.add(item.placePinId);
+            }
+            continue;
+          }
+          surviving.push(item);
+        }
+        if (affectedPlaceIds.size > 0) {
+          const untouched = surviving.filter((item) => !affectedPlaceIds.has(item.placePinId));
+          const renumbered: MediaItem[] = [];
+          for (const placeId of affectedPlaceIds) {
+            renumbered.push(...renumberItems(getMediaForPlace(surviving, placeId)));
+          }
+          media = [...untouched, ...renumbered];
+        } else {
+          media = surviving;
+        }
+        if (removedHighlight) {
+          media = compactTripStory(media, places, action.localTripId);
+        }
+      }
+
+      if (action.mediaMetaUpdates && action.mediaMetaUpdates.length > 0) {
+        const metaById = new Map(action.mediaMetaUpdates.map((entry) => [entry.id, entry]));
+        media = media.map((item) => {
+          const meta = metaById.get(item.id);
+          if (!meta) return item;
+          return {
+            ...item,
+            ...(meta.updatedAt !== undefined ? { updatedAt: meta.updatedAt } : {}),
+            ...(meta.updatedBy !== undefined ? { updatedBy: meta.updatedBy } : {}),
+          };
+        });
+      }
+
+      return {
+        ...state,
+        trips,
+        places,
+        media,
+      };
+    }
     case 'LOAD_DATA':
       return action.state;
     default:
@@ -457,6 +554,31 @@ function isTrip(value: unknown): value is Trip {
     typeof trip.endDate === 'string' &&
     Array.isArray(trip.destinations)
   );
+}
+
+function sanitizeSyncMeta<T extends { updatedAt?: unknown; updatedBy?: unknown }>(entity: T): T {
+  const hasUpdatedAt = 'updatedAt' in entity;
+  const hasUpdatedBy = 'updatedBy' in entity;
+  if (!hasUpdatedAt && !hasUpdatedBy) return entity;
+
+  const validAt =
+    typeof entity.updatedAt === 'string' && entity.updatedAt.trim().length > 0
+      ? entity.updatedAt
+      : undefined;
+  const validBy =
+    typeof entity.updatedBy === 'string' && entity.updatedBy.trim().length > 0
+      ? entity.updatedBy
+      : undefined;
+
+  if (validAt === entity.updatedAt && validBy === entity.updatedBy) {
+    return entity;
+  }
+  const { updatedAt: _at, updatedBy: _by, ...rest } = entity;
+  return {
+    ...rest,
+    ...(validAt !== undefined ? { updatedAt: validAt } : {}),
+    ...(validBy !== undefined ? { updatedBy: validBy } : {}),
+  } as T;
 }
 
 function isMediaItem(value: unknown): value is MediaItem {
@@ -492,8 +614,10 @@ function normalizeMedia(rawMedia: unknown): MediaItem[] {
   for (const entry of rawMedia) {
     if (!isMediaItem(entry) || seenIds.has(entry.id)) continue;
     seenIds.add(entry.id);
-    const migratedUri = migrateLegacyAbsoluteMediaUri(entry.uri);
-    const migrated = migratedUri === entry.uri ? entry : { ...entry, uri: migratedUri };
+    const cleanedMeta = sanitizeSyncMeta(entry);
+    const migratedUri = migrateLegacyAbsoluteMediaUri(cleanedMeta.uri);
+    const migrated =
+      migratedUri === cleanedMeta.uri ? cleanedMeta : { ...cleanedMeta, uri: migratedUri };
     const unavailable = migrated.unavailable === true || isEphemeralBlobUri(migrated.uri);
     const sanitized = unavailable
       ? { ...withoutHighlight(migrated), unavailable: true }
@@ -558,16 +682,16 @@ export function normalizeLoadedState(raw: unknown): TripState | null {
   // v0 legacy shape migration: { trip, places }
   if ((version === null || version === 0) && isTrip(parsed.trip)) {
     return {
-      trips: [withoutEmojiPrefix(parsed.trip)],
+      trips: [sanitizeSyncMeta(withoutEmojiPrefix(parsed.trip))],
       activeTripId: parsed.trip.id,
-      places: parsed.places as PlacePin[],
+      places: (parsed.places as PlacePin[]).map(sanitizeSyncMeta),
       media: normalizeMedia(parsed.media),
     };
   }
 
   // v1 (unversioned or schemaVersion: 1) and v2+ ({ schemaVersion, trips, activeTripId, places, media })
   if (Array.isArray(parsed.trips) && parsed.trips.every(isTrip)) {
-    const trips = parsed.trips.map(withoutEmojiPrefix);
+    const trips = parsed.trips.map((trip) => sanitizeSyncMeta(withoutEmojiPrefix(trip)));
     const activeTripId =
       typeof parsed.activeTripId === 'string' &&
       trips.some((trip) => trip.id === parsed.activeTripId)
@@ -577,7 +701,7 @@ export function normalizeLoadedState(raw: unknown): TripState | null {
     return {
       trips,
       activeTripId,
-      places: parsed.places as PlacePin[],
+      places: (parsed.places as PlacePin[]).map(sanitizeSyncMeta),
       media: normalizeMedia(parsed.media),
     };
   }

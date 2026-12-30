@@ -26,6 +26,57 @@ import {
 import type { SharedMediaUrlsResponse, WorkerDeps, WorkerRuntimeEnv } from '../types.ts';
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic']);
+const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']);
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+
+function readAscii(bytes: Uint8Array, start: number, length: number): string {
+  let out = '';
+  for (let i = start; i < start + length; i += 1) {
+    out += String.fromCharCode(bytes[i]);
+  }
+  return out;
+}
+
+/**
+ * Verifies image file signatures (magic bytes) so uploads cannot spoof an
+ * allowed image MIME type with arbitrary bytes.
+ */
+export function detectImageMime(bytes: Uint8Array): string | null {
+  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (bytes.byteLength >= PNG_SIGNATURE.length) {
+    let matchesPng = true;
+    for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+      if (bytes[i] !== PNG_SIGNATURE[i]) {
+        matchesPng = false;
+        break;
+      }
+    }
+    if (matchesPng) return 'image/png';
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    readAscii(bytes, 0, 4) === 'RIFF' &&
+    readAscii(bytes, 8, 4) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (bytes.byteLength >= 12 && readAscii(bytes, 4, 4) === 'ftyp') {
+    const majorBrand = readAscii(bytes, 8, 4).toLowerCase();
+    if (HEIC_BRANDS.has(majorBrand)) {
+      return 'image/heic';
+    }
+    const boxSize = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+    const scanEnd = Math.min(boxSize >= 16 ? boxSize : bytes.byteLength, bytes.byteLength, 64);
+    for (let offset = 16; offset + 4 <= scanEnd; offset += 4) {
+      if (HEIC_BRANDS.has(readAscii(bytes, offset, 4).toLowerCase())) {
+        return 'image/heic';
+      }
+    }
+  }
+  return null;
+}
 const MAX_MEDIA_URLS_BODY_BYTES = 32 * 1024;
 const MAX_MEDIA_IDS_PER_URLS_REQUEST = 100;
 const MEDIA_KEY_PATTERN = /^trips\/[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9_-]{1,80}(?:_thumb)?\.jpg$/;
@@ -248,6 +299,13 @@ export async function handleSharedMediaObject(
     if (!bodyResult.ok) {
       return jsonResponse({ error: bodyResult.error }, { status: bodyResult.status, corsOrigin });
     }
+    const detectedMime = detectImageMime(bodyResult.bytes);
+    if (!detectedMime || detectedMime !== mime) {
+      return jsonResponse(
+        { error: 'File contents do not match an allowed image format.' },
+        { status: 415, corsOrigin },
+      );
+    }
     const actualBytes = bodyResult.bytes.byteLength;
 
     const prevVariantBytes = existingObject
@@ -286,7 +344,7 @@ export async function handleSharedMediaObject(
     const targetKey = variant === 'thumb' ? thumbKey : r2Key;
 
     await env.MEDIA_BUCKET.put(targetKey, bodyResult.bytes, {
-      httpMetadata: { contentType: mime },
+      httpMetadata: { contentType: detectedMime },
     });
 
     const nextOriginalBytes =
@@ -294,7 +352,7 @@ export async function handleSharedMediaObject(
     const nextThumbBytes =
       variant === 'thumb' ? actualBytes : Number(existingObject?.thumb_bytes ?? 0);
     const nextTotalBytes = nextOriginalBytes + nextThumbBytes;
-    const nextMime = variant === 'original' ? mime : (existingObject?.mime ?? mime);
+    const nextMime = variant === 'original' ? detectedMime : (existingObject?.mime ?? detectedMime);
     const timestamp = new Date(nowMs(deps)).toISOString();
 
     const batchResults = await db.batch([

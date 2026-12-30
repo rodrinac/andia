@@ -1,5 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 
 import { mediaStorageAdapter, supportsDurableMedia } from '@/utils/media-file-system';
 import { removeAllStoredMedia, removeStoredMediaFiles } from '@/utils/media-storage';
@@ -36,22 +45,61 @@ export {
   type TripState,
 };
 
+export type LocalMutationListener = (
+  prevState: TripState,
+  nextState: TripState,
+  actions: readonly TripAction[],
+) => void;
+
+const LOCAL_MUTATION_ACTIONS = new Set<TripAction['type']>([
+  'UPDATE_TRIP',
+  'ADD_PLACE',
+  'UPDATE_PLACE',
+  'MOVE_PLACE',
+  'DELETE_PLACE',
+  'ADD_MEDIA',
+  'UPDATE_MEDIA',
+  'REMOVE_MEDIA',
+  'REORDER_MEDIA',
+  'TOGGLE_MEDIA_HIGHLIGHT',
+  'REORDER_STORY',
+]);
+
 interface TripContextValue {
   state: TripState;
   dispatch: React.Dispatch<TripAction>;
   loaded: boolean;
+  subscribeLocalMutation: (listener: LocalMutationListener) => () => void;
 }
 
 const TripContext = createContext<TripContextValue>({
   state: initialState,
   dispatch: () => {},
   loaded: false,
+  subscribeLocalMutation: () => () => {},
 });
 
 export function TripProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(tripReducer, initialState);
+  const [state, rawDispatch] = useReducer(tripReducer, initialState);
   const [loaded, setLoaded] = useState(false);
   const previousMediaRef = useRef<MediaItem[] | null>(null);
+  const prevStateRef = useRef<TripState>(initialState);
+  const pendingActionsRef = useRef<TripAction[]>([]);
+  const listenersRef = useRef<Set<LocalMutationListener>>(new Set());
+
+  const dispatch = useCallback<React.Dispatch<TripAction>>((action) => {
+    if (LOCAL_MUTATION_ACTIONS.has(action.type)) {
+      pendingActionsRef.current.push(action);
+    }
+    rawDispatch(action);
+  }, []);
+
+  const subscribeLocalMutation = useCallback((listener: LocalMutationListener) => {
+    listenersRef.current.add(listener);
+    return () => {
+      listenersRef.current.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -62,7 +110,7 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(data);
           const normalized = normalizeLoadedState(parsed);
           if (normalized) {
-            dispatch({ type: 'LOAD_DATA', state: normalized });
+            rawDispatch({ type: 'LOAD_DATA', state: normalized });
           }
         } catch {
           // ignore corrupted data
@@ -80,13 +128,22 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (loaded) {
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(serializeTripState(state))).catch(
-        (error) => {
-          console.error('Failed to persist trip data:', error);
-        },
-      );
+    if (!loaded) return;
+
+    const prevState = prevStateRef.current;
+    prevStateRef.current = state;
+
+    const pending = pendingActionsRef.current;
+    if (pending.length > 0) {
+      pendingActionsRef.current = [];
+      for (const listener of listenersRef.current) {
+        listener(prevState, state, pending);
+      }
     }
+
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(serializeTripState(state))).catch((error) => {
+      console.error('Failed to persist trip data:', error);
+    });
   }, [state, loaded]);
 
   // Deleting a stop, a trip, or all data also removes the media files copied
@@ -117,9 +174,12 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.media, loaded]);
 
-  return (
-    <TripContext.Provider value={{ state, dispatch, loaded }}>{children}</TripContext.Provider>
+  const contextValue = useMemo(
+    () => ({ state, dispatch, loaded, subscribeLocalMutation }),
+    [state, dispatch, loaded, subscribeLocalMutation],
   );
+
+  return <TripContext.Provider value={contextValue}>{children}</TripContext.Provider>;
 }
 
 export function useTripStore() {

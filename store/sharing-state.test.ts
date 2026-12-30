@@ -111,4 +111,68 @@ describe('sharing-state', () => {
   it('builds canonical share links', () => {
     assert.equal(buildShareLink(SHARE_TOKEN), `https://andia.expo.app/t/${SHARE_TOKEN}`);
   });
+
+  it('queues, coalesces, acknowledges with localSeq safety, and marks revoked links', () => {
+    let state = sharingReducer(initialSharingState, {
+      type: 'SET_TRIP_SHARING',
+      record: makeOwnerRecord(),
+    });
+
+    state = sharingReducer(state, {
+      type: 'ENQUEUE_SYNC_CHANGES',
+      localTripId: 'trip-1',
+      changes: [
+        { kind: 'place', id: 'p-1' },
+        { kind: 'place', id: 'p-2' },
+      ],
+    });
+    const firstSnapshot = [...(state.byLocalTripId['trip-1']?.pendingChanges ?? [])];
+    assert.equal(firstSnapshot.length, 2);
+
+    // Edit p-1 again while first push is in flight.
+    state = sharingReducer(state, {
+      type: 'ENQUEUE_SYNC_CHANGES',
+      localTripId: 'trip-1',
+      changes: [{ kind: 'place', id: 'p-1' }],
+    });
+    assert.equal(state.byLocalTripId['trip-1']?.pendingChanges?.length, 2);
+
+    state = sharingReducer(state, {
+      type: 'ACK_SYNC_PUSH',
+      localTripId: 'trip-1',
+      pushed: firstSnapshot,
+      rev: 5,
+      mediaBytes: 1200,
+    });
+    const afterAck = state.byLocalTripId['trip-1'];
+    assert.equal(afterAck?.lastRev, 5);
+    assert.equal(afterAck?.mediaBytes, 1200);
+    // p-2 was cleared; p-1 stayed queued because it has a newer localSeq.
+    assert.deepEqual(
+      afterAck?.pendingChanges?.map((item) => item.id),
+      ['p-1'],
+    );
+
+    state = sharingReducer(state, { type: 'MARK_LINK_REVOKED', localTripId: 'trip-1' });
+    assert.equal(state.byLocalTripId['trip-1']?.linkRevoked, true);
+
+    state = sharingReducer(state, {
+      type: 'UPDATE_SYNC_CURSOR',
+      localTripId: 'trip-1',
+      rev: 7,
+    });
+    assert.equal(state.byLocalTripId['trip-1']?.lastRev, 7);
+    assert.equal(state.byLocalTripId['trip-1']?.linkRevoked, false);
+
+    // Legacy PR 2 record without sync fields migrates cleanly.
+    const loaded = normalizeLoadedSharingState({
+      displayName: 'Drigo',
+      byLocalTripId: {
+        'trip-1': makeOwnerRecord(),
+      },
+    });
+    assert.ok(loaded?.byLocalTripId['trip-1']);
+    assert.equal(loaded?.byLocalTripId['trip-1']?.pendingChanges, undefined);
+    assert.equal(loaded?.byLocalTripId['trip-1']?.nextLocalSeq, undefined);
+  });
 });

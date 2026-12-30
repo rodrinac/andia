@@ -21,10 +21,12 @@ import Svg, { Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-na
 import { DateRangeField } from '@/components/date-range-field';
 import { EmojiPickerField } from '@/components/emoji-picker-field';
 import { ShareTripModal } from '@/components/share-trip-modal';
+import { SyncStatusPill } from '@/components/sync-status-pill';
 import { TimelineCard } from '@/components/timeline-card';
 import { TimelineDayHeader } from '@/components/timeline-day-header';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { isTripShared, useSharingStore } from '@/store/sharing-store';
+import { useSyncStatus } from '@/store/sync-store';
 import { generateId, useIsOnboarding, useTripStore } from '@/store/trip-store';
 import type { PlacePin, PlaceStatus } from '@/types/trip';
 import { isAndiaApiConfigured } from '@/utils/andia-api';
@@ -86,6 +88,7 @@ function AndiaWordmark() {
 export default function TimelineScreen() {
   const { state, dispatch, loaded } = useTripStore();
   const { state: sharingState, dispatch: sharingDispatch } = useSharingStore();
+  const syncStatus = useSyncStatus(state.activeTripId);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -469,6 +472,9 @@ export default function TimelineScreen() {
                     <Text style={styles.sharedBadgeText}>Shared</Text>
                   </View>
                 ) : null}
+                {activeTripShared && canShareTrip ? (
+                  <SyncStatusPill tripId={activeTrip.id} />
+                ) : null}
               </View>
               <Text style={styles.tripMeta} numberOfLines={1}>
                 {activeTrip.destinations.join(' · ')} · {dayCount} {dayCount === 1 ? 'day' : 'days'}{' '}
@@ -629,6 +635,41 @@ export default function TimelineScreen() {
           </View>
         </View>
       </View>
+
+      {activeTripShared &&
+      canShareTrip &&
+      (syncStatus.state === 'revoked' || syncStatus.state === 'error') ? (
+        <View style={styles.syncBannerOuter}>
+          <View
+            testID="sync-error-banner"
+            style={[styles.syncBanner, isDesktop && styles.syncBannerDesktop]}
+          >
+            <MaterialIcons
+              name={syncStatus.state === 'revoked' ? 'link-off' : 'error-outline'}
+              size={16}
+              color={Latte.red}
+            />
+            <Text style={styles.syncBannerText}>
+              {syncStatus.errorMessage ??
+                (syncStatus.state === 'revoked'
+                  ? 'This share link is no longer active. Your local copy is safe.'
+                  : 'Unable to sync changes right now.')}
+            </Text>
+            {syncStatus.state === 'error' ? (
+              <Pressable
+                testID="sync-error-retry"
+                accessibilityRole="button"
+                accessibilityLabel="Retry sync"
+                onPress={syncStatus.syncNow}
+                hitSlop={6}
+                style={({ pressed }) => [styles.syncRetryBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.syncRetryText}>Retry</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
       {showTripSwitcher ? (
         <View style={styles.switcherOuter}>
@@ -957,8 +998,49 @@ const styles = StyleSheet.create({
   tripTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
     minWidth: 0,
+  },
+  syncBannerOuter: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 6,
+  },
+  syncBanner: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: `${Latte.red}12`,
+    borderColor: `${Latte.red}40`,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  syncBannerDesktop: {
+    maxWidth: Layout.maxContentWidth - 24,
+  },
+  syncBannerText: {
+    flex: 1,
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Latte.text,
+  },
+  syncRetryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: `${Latte.red}1E`,
+  },
+  syncRetryText: {
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Latte.red,
   },
   tripTitle: {
     flexShrink: 1,

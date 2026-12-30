@@ -21,6 +21,13 @@ export type SharedEntity = {
   updatedAt: string;
 };
 
+export type SharedChangePayload = {
+  kind: SharedEntityKind;
+  id: string;
+  deleted?: boolean;
+  data?: Record<string, unknown> | null;
+};
+
 export type SharedTripCreateResponse = {
   tripId: string;
   shareToken: string;
@@ -35,6 +42,23 @@ export type SharedTripSnapshotResponse = {
   mediaBytes: number;
   mediaQuotaBytes: number;
   hasActiveShareLink: boolean;
+  entities: SharedEntity[];
+};
+
+export type SharedChangesResponse = {
+  tripId: string;
+  rev: number;
+  since: number;
+  nextSince: number;
+  hasMore: boolean;
+  mediaBytes: number;
+  changes: SharedEntity[];
+};
+
+export type SharedPushResponse = {
+  tripId: string;
+  rev: number;
+  mediaBytes: number;
   entities: SharedEntity[];
 };
 
@@ -71,7 +95,7 @@ export function isValidShareToken(value: string): boolean {
   return SHARE_TOKEN_PATTERN.test(value);
 }
 
-function sanitizeEntityId(rawId: string, fallbackPrefix: string): string {
+export function sanitizeEntityId(rawId: string, fallbackPrefix: string): string {
   const cleaned = rawId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80);
   return cleaned.length > 0 ? cleaned : fallbackPrefix;
 }
@@ -101,98 +125,60 @@ function sanitizeDestinationCenters(raw: unknown): Record<string, Coordinates> |
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/**
- * Serializes local trip, stops, and photo metadata (excluding local URIs, videos,
- * unavailable items, and any local tokens) for `POST /api/shared`.
- */
-export function buildInitialSharedEntities(
-  trip: Trip,
-  places: readonly PlacePin[],
-  media: readonly MediaItem[],
-): Array<{ kind: SharedEntityKind; id: string; data: Record<string, unknown> }> {
-  const tripEntityId = sanitizeEntityId(trip.id, 'trip-1');
-  const placeIdMap = new Map<string, string>();
-  const entities: Array<{ kind: SharedEntityKind; id: string; data: Record<string, unknown> }> = [
-    {
-      kind: 'trip',
-      id: tripEntityId,
-      data: {
-        title: trip.title,
-        ...(trip.emoji ? { emoji: trip.emoji } : {}),
-        startDate: trip.startDate,
-        endDate: trip.endDate,
-        destinations: trip.destinations,
-        ...(trip.destinationCenters ? { destinationCenters: trip.destinationCenters } : {}),
-      },
-    },
-  ];
-
-  const tripPlaces = places.filter((place) => place.tripId === trip.id);
-  for (let i = 0; i < tripPlaces.length; i += 1) {
-    const place = tripPlaces[i];
-    const entityId = sanitizeEntityId(place.id, `place-${i + 1}`);
-    placeIdMap.set(place.id, entityId);
-    entities.push({
-      kind: 'place',
-      id: entityId,
-      data: {
-        tripId: tripEntityId,
-        title: place.title,
-        city: place.city,
-        ...(place.coordinates ? { coordinates: place.coordinates } : {}),
-        category: place.category,
-        date: place.date,
-        ...(place.startTime ? { startTime: place.startTime } : {}),
-        ...(place.endTime ? { endTime: place.endTime } : {}),
-        sequenceOrder: place.sequenceOrder,
-        status: place.status,
-        ...(place.notes ? { notes: place.notes } : {}),
-        ...(place.tips ? { tips: place.tips } : {}),
-        ...(place.reservationInfo ? { reservationInfo: place.reservationInfo } : {}),
-        ...(place.externalLink ? { externalLink: place.externalLink } : {}),
-      },
-    });
-  }
-
-  const countByPlace = new Map<string, number>();
-  for (let i = 0; i < media.length; i += 1) {
-    const item = media[i];
-    if (item.type !== 'photo' || item.unavailable) continue;
-    const mappedPlaceId = placeIdMap.get(item.placePinId);
-    if (!mappedPlaceId) continue;
-
-    const count = countByPlace.get(mappedPlaceId) ?? 0;
-    if (count >= MAX_MEDIA_PER_STOP) continue;
-    countByPlace.set(mappedPlaceId, count + 1);
-
-    entities.push({
-      kind: 'media',
-      id: sanitizeEntityId(item.id, `media-${i + 1}`),
-      data: {
-        placeId: mappedPlaceId,
-        placePinId: mappedPlaceId,
-        type: 'photo',
-        createdAt: item.createdAt,
-        sortOrder: item.sortOrder,
-        ...(item.caption ? { caption: item.caption } : {}),
-        ...(item.isHighlight ? { isHighlight: true } : {}),
-        ...(typeof item.storyOrder === 'number' ? { storyOrder: item.storyOrder } : {}),
-      },
-    });
-  }
-
-  return entities;
+export function serializeTripEntityData(trip: Trip): Record<string, unknown> {
+  return {
+    title: trip.title,
+    ...(trip.emoji ? { emoji: trip.emoji } : {}),
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    destinations: trip.destinations,
+    ...(trip.destinationCenters ? { destinationCenters: trip.destinationCenters } : {}),
+  };
 }
 
-export function parseSharedTripPreview(
-  snapshot: SharedTripSnapshotResponse,
-): SharedTripPreview | null {
-  const tripEntity = snapshot.entities.find((entry) => entry.kind === 'trip' && !entry.deleted);
-  if (!tripEntity || !isPlainObject(tripEntity.data)) {
+export function serializePlaceEntityData(
+  place: PlacePin,
+  tripEntityId: string,
+): Record<string, unknown> {
+  return {
+    tripId: tripEntityId,
+    title: place.title,
+    city: place.city,
+    ...(place.coordinates ? { coordinates: place.coordinates } : {}),
+    category: place.category,
+    date: place.date,
+    ...(place.startTime ? { startTime: place.startTime } : {}),
+    ...(place.endTime ? { endTime: place.endTime } : {}),
+    sequenceOrder: place.sequenceOrder,
+    status: place.status,
+    ...(place.notes ? { notes: place.notes } : {}),
+    ...(place.tips ? { tips: place.tips } : {}),
+    ...(place.reservationInfo ? { reservationInfo: place.reservationInfo } : {}),
+    ...(place.externalLink ? { externalLink: place.externalLink } : {}),
+  };
+}
+
+export function serializePhotoEntityData(
+  item: MediaItem,
+  mappedPlaceId: string,
+): Record<string, unknown> {
+  return {
+    placeId: mappedPlaceId,
+    placePinId: mappedPlaceId,
+    type: 'photo',
+    createdAt: item.createdAt,
+    sortOrder: item.sortOrder,
+    ...(item.caption ? { caption: item.caption } : {}),
+    ...(item.isHighlight ? { isHighlight: true } : {}),
+    ...(typeof item.storyOrder === 'number' ? { storyOrder: item.storyOrder } : {}),
+  };
+}
+
+export function parseRemoteTripEntity(entity: SharedEntity, targetLocalId?: string): Trip | null {
+  if (entity.kind !== 'trip' || entity.deleted || !isPlainObject(entity.data)) {
     return null;
   }
-
-  const tripData = tripEntity.data;
+  const tripData = entity.data;
   const title = typeof tripData.title === 'string' ? tripData.title.trim() : '';
   const startDate = typeof tripData.startDate === 'string' ? tripData.startDate.trim() : '';
   const endDate = typeof tripData.endDate === 'string' ? tripData.endDate.trim() : '';
@@ -211,62 +197,141 @@ export function parseSharedTripPreview(
       : undefined;
   const destinationCenters = sanitizeDestinationCenters(tripData.destinationCenters);
 
-  const trip: Trip = {
-    id: tripEntity.id,
+  return {
+    id: targetLocalId ?? entity.id,
     title,
     ...(emoji ? { emoji } : {}),
     startDate,
     endDate,
     destinations,
     ...(destinationCenters ? { destinationCenters } : {}),
+    ...(entity.updatedAt ? { updatedAt: entity.updatedAt } : {}),
+    ...(entity.updatedBy ? { updatedBy: entity.updatedBy } : {}),
   };
+}
+
+export function parseRemotePlaceEntity(
+  entity: SharedEntity,
+  localTripId: string,
+  fallbackSequence = 0,
+): PlacePin | null {
+  if (entity.kind !== 'place' || entity.deleted || !isPlainObject(entity.data)) {
+    return null;
+  }
+  const data = entity.data;
+  const placeTitle = typeof data.title === 'string' ? data.title.trim() : '';
+  const date = typeof data.date === 'string' ? data.date.trim() : '';
+  if (!placeTitle || !date) {
+    return null;
+  }
+
+  const categoryRaw = typeof data.category === 'string' ? data.category : 'attraction';
+  const category: PlaceCategory = VALID_CATEGORIES.has(categoryRaw as PlaceCategory)
+    ? (categoryRaw as PlaceCategory)
+    : 'attraction';
+  const statusRaw = typeof data.status === 'string' ? data.status : 'planned';
+  const status: PlaceStatus = VALID_STATUSES.has(statusRaw as PlaceStatus)
+    ? (statusRaw as PlaceStatus)
+    : 'planned';
+
+  return {
+    id: entity.id,
+    tripId: localTripId,
+    title: placeTitle,
+    city: typeof data.city === 'string' ? data.city : '',
+    ...(isCoordinates(data.coordinates)
+      ? {
+          coordinates: {
+            latitude: data.coordinates.latitude,
+            longitude: data.coordinates.longitude,
+          },
+        }
+      : {}),
+    category,
+    date,
+    ...(typeof data.startTime === 'string' ? { startTime: data.startTime } : {}),
+    ...(typeof data.endTime === 'string' ? { endTime: data.endTime } : {}),
+    sequenceOrder:
+      typeof data.sequenceOrder === 'number' && Number.isFinite(data.sequenceOrder)
+        ? data.sequenceOrder
+        : fallbackSequence,
+    status,
+    ...(typeof data.notes === 'string' ? { notes: data.notes } : {}),
+    ...(typeof data.tips === 'string' ? { tips: data.tips } : {}),
+    ...(typeof data.reservationInfo === 'string' ? { reservationInfo: data.reservationInfo } : {}),
+    ...(typeof data.externalLink === 'string' ? { externalLink: data.externalLink } : {}),
+    ...(entity.updatedAt ? { updatedAt: entity.updatedAt } : {}),
+    ...(entity.updatedBy ? { updatedBy: entity.updatedBy } : {}),
+  };
+}
+
+/**
+ * Serializes local trip, stops, and photo metadata (excluding local URIs, videos,
+ * unavailable items, and any local tokens) for `POST /api/shared`.
+ */
+export function buildInitialSharedEntities(
+  trip: Trip,
+  places: readonly PlacePin[],
+  media: readonly MediaItem[],
+): Array<{ kind: SharedEntityKind; id: string; data: Record<string, unknown> }> {
+  const tripEntityId = sanitizeEntityId(trip.id, 'trip-1');
+  const placeIdMap = new Map<string, string>();
+  const entities: Array<{ kind: SharedEntityKind; id: string; data: Record<string, unknown> }> = [
+    {
+      kind: 'trip',
+      id: tripEntityId,
+      data: serializeTripEntityData(trip),
+    },
+  ];
+
+  const tripPlaces = places.filter((place) => place.tripId === trip.id);
+  for (let i = 0; i < tripPlaces.length; i += 1) {
+    const place = tripPlaces[i];
+    const entityId = sanitizeEntityId(place.id, `place-${i + 1}`);
+    placeIdMap.set(place.id, entityId);
+    entities.push({
+      kind: 'place',
+      id: entityId,
+      data: serializePlaceEntityData(place, tripEntityId),
+    });
+  }
+
+  const countByPlace = new Map<string, number>();
+  for (let i = 0; i < media.length; i += 1) {
+    const item = media[i];
+    if (item.type !== 'photo' || item.unavailable) continue;
+    const mappedPlaceId = placeIdMap.get(item.placePinId);
+    if (!mappedPlaceId) continue;
+
+    const count = countByPlace.get(mappedPlaceId) ?? 0;
+    if (count >= MAX_MEDIA_PER_STOP) continue;
+    countByPlace.set(mappedPlaceId, count + 1);
+
+    entities.push({
+      kind: 'media',
+      id: sanitizeEntityId(item.id, `media-${i + 1}`),
+      data: serializePhotoEntityData(item, mappedPlaceId),
+    });
+  }
+
+  return entities;
+}
+
+export function parseSharedTripPreview(
+  snapshot: SharedTripSnapshotResponse,
+): SharedTripPreview | null {
+  const tripEntity = snapshot.entities.find((entry) => entry.kind === 'trip' && !entry.deleted);
+  if (!tripEntity) return null;
+
+  const trip = parseRemoteTripEntity(tripEntity);
+  if (!trip) return null;
 
   const places: PlacePin[] = [];
   for (const entity of snapshot.entities) {
-    if (entity.kind !== 'place' || entity.deleted || !isPlainObject(entity.data)) continue;
-    const data = entity.data;
-    const placeTitle = typeof data.title === 'string' ? data.title.trim() : '';
-    const date = typeof data.date === 'string' ? data.date.trim() : '';
-    if (!placeTitle || !date) continue;
-
-    const categoryRaw = typeof data.category === 'string' ? data.category : 'attraction';
-    const category: PlaceCategory = VALID_CATEGORIES.has(categoryRaw as PlaceCategory)
-      ? (categoryRaw as PlaceCategory)
-      : 'attraction';
-    const statusRaw = typeof data.status === 'string' ? data.status : 'planned';
-    const status: PlaceStatus = VALID_STATUSES.has(statusRaw as PlaceStatus)
-      ? (statusRaw as PlaceStatus)
-      : 'planned';
-
-    places.push({
-      id: entity.id,
-      tripId: trip.id,
-      title: placeTitle,
-      city: typeof data.city === 'string' ? data.city : '',
-      ...(isCoordinates(data.coordinates)
-        ? {
-            coordinates: {
-              latitude: data.coordinates.latitude,
-              longitude: data.coordinates.longitude,
-            },
-          }
-        : {}),
-      category,
-      date,
-      ...(typeof data.startTime === 'string' ? { startTime: data.startTime } : {}),
-      ...(typeof data.endTime === 'string' ? { endTime: data.endTime } : {}),
-      sequenceOrder:
-        typeof data.sequenceOrder === 'number' && Number.isFinite(data.sequenceOrder)
-          ? data.sequenceOrder
-          : places.length,
-      status,
-      ...(typeof data.notes === 'string' ? { notes: data.notes } : {}),
-      ...(typeof data.tips === 'string' ? { tips: data.tips } : {}),
-      ...(typeof data.reservationInfo === 'string'
-        ? { reservationInfo: data.reservationInfo }
-        : {}),
-      ...(typeof data.externalLink === 'string' ? { externalLink: data.externalLink } : {}),
-    });
+    const parsed = parseRemotePlaceEntity(entity, trip.id, places.length);
+    if (parsed) {
+      places.push(parsed);
+    }
   }
 
   const photoCount = snapshot.entities.filter(
@@ -361,6 +426,89 @@ export async function fetchSharedTripSnapshot(
     mediaQuotaBytes:
       typeof payload.mediaQuotaBytes === 'number' ? payload.mediaQuotaBytes : 200 * 1024 * 1024,
     hasActiveShareLink: Boolean(payload.hasActiveShareLink),
+    entities: payload.entities as SharedEntity[],
+  };
+}
+
+export async function fetchSharedTripChanges(
+  token: string,
+  params: { since: number; limit?: number },
+  options: ApiOptions = {},
+): Promise<SharedChangesResponse> {
+  const search = new URLSearchParams({ since: String(Math.max(0, Math.floor(params.since))) });
+  if (typeof params.limit === 'number' && Number.isFinite(params.limit)) {
+    search.set('limit', String(Math.max(1, Math.min(200, Math.floor(params.limit)))));
+  }
+
+  const payload = await requestJson<Partial<SharedChangesResponse>>(
+    `/shared/changes?${search.toString()}`,
+    {
+      method: 'GET',
+      headers: bearerAuthHeader(token),
+      signal: options.signal,
+    },
+    options,
+  );
+
+  if (
+    typeof payload?.tripId !== 'string' ||
+    typeof payload.rev !== 'number' ||
+    typeof payload.nextSince !== 'number' ||
+    typeof payload.hasMore !== 'boolean' ||
+    !Array.isArray(payload.changes)
+  ) {
+    throw new AndiaApiError('Shared trip changes response was incomplete.', 502);
+  }
+
+  return {
+    tripId: payload.tripId,
+    rev: payload.rev,
+    since: typeof payload.since === 'number' ? payload.since : params.since,
+    nextSince: payload.nextSince,
+    hasMore: payload.hasMore,
+    mediaBytes: typeof payload.mediaBytes === 'number' ? payload.mediaBytes : 0,
+    changes: payload.changes as SharedEntity[],
+  };
+}
+
+export async function pushSharedTripChanges(
+  token: string,
+  input: {
+    author?: string;
+    changes: SharedChangePayload[];
+  },
+  options: ApiOptions = {},
+): Promise<SharedPushResponse> {
+  const author = input.author?.trim();
+  const payload = await requestJson<Partial<SharedPushResponse>>(
+    '/shared/changes',
+    {
+      method: 'POST',
+      headers: {
+        ...bearerAuthHeader(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        ...(author ? { author } : {}),
+        changes: input.changes,
+      }),
+      signal: options.signal,
+    },
+    options,
+  );
+
+  if (
+    typeof payload?.tripId !== 'string' ||
+    typeof payload.rev !== 'number' ||
+    !Array.isArray(payload.entities)
+  ) {
+    throw new AndiaApiError('Shared trip sync response was incomplete.', 502);
+  }
+
+  return {
+    tripId: payload.tripId,
+    rev: payload.rev,
+    mediaBytes: typeof payload.mediaBytes === 'number' ? payload.mediaBytes : 0,
     entities: payload.entities as SharedEntity[],
   };
 }

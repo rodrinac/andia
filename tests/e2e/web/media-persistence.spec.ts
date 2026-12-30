@@ -340,7 +340,7 @@ test('migrates legacy blob: items to unavailable placeholders, excludes them fro
       };
     })
     .toEqual({
-      version: 3,
+      version: 4,
       media: [
         { id: 'm-live', unavailable: false, isHighlight: false },
         { id: 'm-dead-1', unavailable: true, isHighlight: false },
