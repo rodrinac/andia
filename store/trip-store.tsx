@@ -156,10 +156,16 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
 
     if (!previousMedia || !supportsDurableMedia) return;
 
-    const currentUris = new Set(state.media.map((item) => item.uri));
-    const removedUris = previousMedia
-      .filter((item) => !currentUris.has(item.uri))
-      .map((item) => item.uri);
+    const currentUris = new Set<string>();
+    for (const item of state.media) {
+      currentUris.add(item.uri);
+      if (item.thumbUri) currentUris.add(item.thumbUri);
+    }
+    const removedUris: string[] = [];
+    for (const item of previousMedia) {
+      if (!currentUris.has(item.uri)) removedUris.push(item.uri);
+      if (item.thumbUri && !currentUris.has(item.thumbUri)) removedUris.push(item.thumbUri);
+    }
 
     if (removedUris.length === 0) return;
 

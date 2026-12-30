@@ -8,6 +8,11 @@ export const MEDIA_ROOT_FOLDER = 'media';
 /** URI scheme used on web for media blobs persisted in IndexedDB. */
 export const IDB_MEDIA_SCHEME = 'idb://';
 
+/** URI scheme placeholder for collaborator photos stored in R2 before they are cached locally. */
+export const SHARED_MEDIA_SCHEME = 'shared-media://';
+
+export const SHARED_TRIP_MEDIA_QUOTA_BYTES = 200 * 1024 * 1024;
+
 /**
  * Platform storage side-effects for trip media.
  * Injected so storage rules stay pure and unit-testable.
@@ -138,6 +143,36 @@ export function isManagedMediaUri(uri: string): boolean {
 /** True for browser session-only object URLs (`blob:...`). */
 export function isEphemeralBlobUri(uri: string): boolean {
   return typeof uri === 'string' && uri.trim().toLowerCase().startsWith('blob:');
+}
+
+/** Builds a placeholder URI for a remote shared photo stored in Cloudflare R2. */
+export function buildSharedMediaUri(localTripId: string, mediaId: string): string {
+  return `${SHARED_MEDIA_SCHEME}${sanitizePathSegment(localTripId, 'trip')}/${sanitizePathSegment(mediaId, 'media')}`;
+}
+
+/** True when `uri` references a remote shared photo not yet cached locally. */
+export function isSharedMediaUri(uri: string): boolean {
+  return typeof uri === 'string' && uri.startsWith(SHARED_MEDIA_SCHEME);
+}
+
+/** Parses `shared-media://<localTripId>/<mediaId>` into its components. */
+export function parseSharedMediaUri(uri: string): { localTripId: string; mediaId: string } | null {
+  if (!isSharedMediaUri(uri)) return null;
+  const rest = uri.slice(SHARED_MEDIA_SCHEME.length);
+  const parts = rest.split('/').filter(Boolean);
+  if (parts.length !== 2) return null;
+  return { localTripId: parts[0], mediaId: parts[1] };
+}
+
+/** Formats shared-trip R2 byte usage cleanly, e.g. `"12.4 of 200 MB"`. */
+export function formatMediaStorageUsage(
+  bytes: number,
+  quotaBytes = SHARED_TRIP_MEDIA_QUOTA_BYTES,
+): string {
+  const safeBytes = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+  const mb = safeBytes / (1024 * 1024);
+  const quotaMb = Math.round(quotaBytes / (1024 * 1024));
+  return `${mb.toFixed(1)} of ${quotaMb} MB`;
 }
 
 /**

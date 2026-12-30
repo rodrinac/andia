@@ -9,6 +9,7 @@ import { MediaViewer } from '@/components/media-viewer';
 import { ResolvedMediaImage, UnavailableMediaPlaceholder } from '@/components/resolved-media-image';
 import { Colors, Fonts, Latte, Layout } from '@/constants/theme';
 import { isTripShared, useSharingStore } from '@/store/sharing-store';
+import { useSyncActions } from '@/store/sync-store';
 import { getMediaForPlace, useTripStore } from '@/store/trip-store';
 import { CATEGORY_CONFIG, type MediaItem, type PlaceCategory } from '@/types/trip';
 import { buildTripAlbum, buildTripHighlights, formatAlbumDayDate } from '@/utils/album';
@@ -21,6 +22,7 @@ import {
   type CollageLayoutKind,
   type InstagramCarouselGroup,
 } from '@/utils/instagram-carousel';
+import { readManagedMediaBytes } from '@/utils/media-file-system';
 import { moveMediaId } from '@/utils/media-gallery';
 import { pickAndPersistReplacementMedia } from '@/utils/media-replace';
 import { getPersistenceFailureMessage } from '@/utils/media-storage';
@@ -52,6 +54,8 @@ const COLLAGE_LAYOUT_OPTIONS: CollageLayoutOption[] = [
 
 function MediaThumb({
   item,
+  tripId,
+  isSharedTrip = false,
   placeTitle,
   photoTestId,
   videoTileTestId,
@@ -60,6 +64,8 @@ function MediaThumb({
   onUnavailable,
 }: {
   item: MediaItem;
+  tripId?: string;
+  isSharedTrip?: boolean;
   placeTitle: string;
   photoTestId: string;
   videoTileTestId: string;
@@ -73,7 +79,9 @@ function MediaThumb({
         <MaterialIcons name="play-circle-outline" size={32} color={Latte.white} />
         <View testID={videoBadgeTestId} style={styles.videoBadge}>
           <MaterialIcons name="videocam" size={11} color={Latte.white} />
-          <Text style={styles.videoBadgeText}>Video</Text>
+          <Text style={styles.videoBadgeText}>
+            {isSharedTrip ? 'Only on this device' : 'Video'}
+          </Text>
         </View>
       </View>
     );
@@ -82,6 +90,8 @@ function MediaThumb({
     <ResolvedMediaImage
       testID={photoTestId}
       uri={item.uri}
+      mediaItem={item}
+      tripId={tripId}
       unavailable={item.unavailable}
       style={styles.photoImage}
       contentFit="cover"
@@ -98,6 +108,7 @@ export default function AlbumScreen() {
   const theme = Colors.light;
   const { state, dispatch } = useTripStore();
   const { state: sharingState } = useSharingStore();
+  const { resolveSharedMediaFile } = useSyncActions();
 
   const [showTripSwitcher, setShowTripSwitcher] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'highlights' | 'carousels'>('all');
@@ -194,10 +205,16 @@ export default function AlbumScreen() {
     setExporting(true);
     setExportBanner(null);
     try {
+      const resolveRemoteMediaBytes = async (mediaId: string) => {
+        const storedUri = await resolveSharedMediaFile(activeTrip.id, mediaId, 'original');
+        if (!storedUri) return null;
+        return readManagedMediaBytes(storedUri);
+      };
       const result = await exportAndShareTripPackage({
         trip: activeTrip,
         places: state.places,
         media: state.media,
+        resolveRemoteMediaBytes,
       });
       const notices: string[] = [];
       if (result.skippedUnavailableCount > 0) {
@@ -235,12 +252,18 @@ export default function AlbumScreen() {
     setExportingCarouselId(group.id);
     setExportBanner(null);
     try {
+      const resolveRemoteMediaBytes = async (mediaId: string) => {
+        const storedUri = await resolveSharedMediaFile(activeTrip.id, mediaId, 'original');
+        if (!storedUri) return null;
+        return readManagedMediaBytes(storedUri);
+      };
       const result = await exportAndShareCarouselGroups({
         trip: activeTrip,
         groups: [group],
         groupBy: carouselGroupBy,
         scope: 'single',
         layoutOverrides: collageLayouts,
+        resolveRemoteMediaBytes,
       });
       const slideWord = result.exportedMediaCount === 1 ? 'slide' : 'slides';
       const countText = `${result.exportedMediaCount} ${slideWord} in ${group.folderName}/`;
@@ -266,12 +289,18 @@ export default function AlbumScreen() {
     setExportingCarouselId('all');
     setExportBanner(null);
     try {
+      const resolveRemoteMediaBytes = async (mediaId: string) => {
+        const storedUri = await resolveSharedMediaFile(activeTrip.id, mediaId, 'original');
+        if (!storedUri) return null;
+        return readManagedMediaBytes(storedUri);
+      };
       const result = await exportAndShareCarouselGroups({
         trip: activeTrip,
         groups: carouselGroups,
         groupBy: carouselGroupBy,
         scope: 'all',
         layoutOverrides: collageLayouts,
+        resolveRemoteMediaBytes,
       });
       const groupWord = result.exportedGroupCount === 1 ? 'carousel' : 'carousels';
       const slideWord = result.exportedMediaCount === 1 ? 'slide' : 'slides';
@@ -1462,6 +1491,11 @@ export default function AlbumScreen() {
                                             <View style={styles.mediaFrame}>
                                               <MediaThumb
                                                 item={item}
+                                                tripId={activeTrip.id}
+                                                isSharedTrip={isTripShared(
+                                                  sharingState,
+                                                  activeTrip.id,
+                                                )}
                                                 placeTitle={place.title}
                                                 photoTestId={`album-photo-image-${place.id}-${itemIndex}`}
                                                 videoTileTestId={`album-video-tile-${place.id}-${itemIndex}`}
@@ -1531,6 +1565,8 @@ export default function AlbumScreen() {
         visible={viewerTarget !== null && viewerMedia.length > 0}
         media={viewerMedia}
         activeId={viewerTarget?.mediaId ?? null}
+        tripId={activeTrip.id}
+        isSharedTrip={isTripShared(sharingState, activeTrip.id)}
         onChangeActive={(mediaId) =>
           setViewerTarget((current) => (current ? { ...current, mediaId } : null))
         }

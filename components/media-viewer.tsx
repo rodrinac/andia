@@ -13,6 +13,8 @@ interface MediaViewerProps {
   visible: boolean;
   media: MediaItem[];
   activeId: string | null;
+  tripId?: string;
+  isSharedTrip?: boolean;
   onChangeActive: (id: string) => void;
   onClose: () => void;
   onUpdateCaption: (item: MediaItem, caption: string | undefined) => void;
@@ -27,6 +29,8 @@ export function MediaViewer({
   visible,
   media,
   activeId,
+  tripId,
+  isSharedTrip = false,
   onChangeActive,
   onClose,
   onUpdateCaption,
@@ -171,12 +175,16 @@ export function MediaViewer({
             ) : item.type === 'video' ? (
               <View testID="media-viewer-video" style={styles.videoPlaceholder}>
                 <MaterialIcons name="play-circle-outline" size={64} color={Latte.white} />
-                <Text style={styles.videoLabel}>Video</Text>
+                <Text style={styles.videoLabel}>
+                  {isSharedTrip ? 'Video · Only on this device' : 'Video'}
+                </Text>
               </View>
             ) : (
               <ResolvedMediaImage
                 testID="media-viewer-image"
                 uri={item.uri}
+                mediaItem={item}
+                tripId={tripId}
                 variant="viewer"
                 style={styles.image}
                 contentFit="contain"
@@ -201,6 +209,11 @@ export function MediaViewer({
         </View>
 
         <View style={styles.bottomPanel}>
+          {isSharedTrip && item.type === 'photo' && item.updatedBy ? (
+            <Text testID="media-viewer-uploader" style={styles.uploaderLabel}>
+              Added by {item.updatedBy}
+            </Text>
+          ) : null}
           <View style={styles.moveRow}>
             <Pressable
               testID="media-viewer-move-left"
@@ -317,6 +330,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: Latte.white,
+  },
+  uploaderLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Latte.overlay2,
+    textAlign: 'center',
   },
   bottomPanel: {
     padding: 16,

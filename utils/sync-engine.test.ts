@@ -9,6 +9,7 @@ import {
   buildRemoteMergeAction,
   computeBackoffMs,
   diffTripStateForSync,
+  findUnuploadedSharedPhotos,
   SYNC_BACKOFF_BASE_MS,
   SYNC_BACKOFF_MAX_MS,
 } from './sync-engine.ts';
@@ -232,5 +233,43 @@ describe('sync-engine', () => {
       [['p-3', 'LX Factory', 'trip-1', 'Ana']],
     );
     assert.deepEqual(action.placeDeleteIds, ['p-2']);
+  });
+
+  it('finds unuploaded local photos and holds media metadata push until uploaded', () => {
+    const remotePhoto: MediaItem = {
+      id: 'm-remote',
+      placePinId: 'p-1',
+      type: 'photo',
+      uri: 'shared-media://trip-1/m-remote',
+      createdAt: '2026-05-01T11:00:00Z',
+      sortOrder: 2,
+    };
+    const state = makeState({ media: [PHOTO_1, VIDEO_1, remotePhoto] });
+    const record: SharedTripLinkRecord = {
+      localTripId: 'trip-1',
+      sharedTripId: 'trp_1',
+      role: 'owner',
+      shareToken: 'shareToken1234567890CD',
+      ownerToken: 'ownerToken1234567890AB',
+      lastRev: 1,
+      sharedAt: '2026-12-30T00:00:00Z',
+    };
+
+    assert.deepEqual(
+      findUnuploadedSharedPhotos(record, state).map((m) => m.id),
+      ['m-photo'],
+    );
+    assert.deepEqual(
+      buildPushBatchFromPending(record, state, [{ kind: 'media', id: 'm-photo', localSeq: 1 }]),
+      [],
+    );
+
+    const uploadedRecord: SharedTripLinkRecord = { ...record, uploadedMediaIds: ['m-photo'] };
+    assert.deepEqual(findUnuploadedSharedPhotos(uploadedRecord, state), []);
+    const readyBatch = buildPushBatchFromPending(uploadedRecord, state, [
+      { kind: 'media', id: 'm-photo', localSeq: 1 },
+    ]);
+    assert.equal(readyBatch.length, 1);
+    assert.equal(readyBatch[0]?.id, 'm-photo');
   });
 });

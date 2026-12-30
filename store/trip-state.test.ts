@@ -865,4 +865,58 @@ describe('schema v4 migration and APPLY_REMOTE_CHANGES', () => {
       [['m-2', 'Ana']],
     );
   });
+
+  it('supports CACHE_SHARED_MEDIA, REMOVE_REJECTED_MEDIA, and merging remote mediaUpserts without losing local URIs', () => {
+    let state = baseState();
+    state = tripReducer(state, {
+      type: 'APPLY_REMOTE_CHANGES',
+      localTripId: 'trip-1',
+      placeUpserts: [],
+      placeDeleteIds: [],
+      mediaUpserts: [
+        makeMedia({
+          id: 'm-remote',
+          placePinId: 'place-1',
+          uri: 'shared-media://trip-1/m-remote',
+          sortOrder: 0,
+          updatedBy: 'Ana',
+        }),
+      ],
+    });
+    assert.equal(state.media.length, 1);
+    assert.equal(state.media[0]?.uri, 'shared-media://trip-1/m-remote');
+
+    state = tripReducer(state, {
+      type: 'CACHE_SHARED_MEDIA',
+      id: 'm-remote',
+      thumbUri: 'idb://media/trip-1/place-1/m-remote_thumb.jpg',
+      uri: 'idb://media/trip-1/place-1/m-remote.jpg',
+    });
+    assert.equal(state.media[0]?.thumbUri, 'idb://media/trip-1/place-1/m-remote_thumb.jpg');
+    assert.equal(state.media[0]?.uri, 'idb://media/trip-1/place-1/m-remote.jpg');
+
+    // Subsequent remote metadata update preserves cached local URIs.
+    state = tripReducer(state, {
+      type: 'APPLY_REMOTE_CHANGES',
+      localTripId: 'trip-1',
+      placeUpserts: [],
+      placeDeleteIds: [],
+      mediaUpserts: [
+        makeMedia({
+          id: 'm-remote',
+          placePinId: 'place-1',
+          uri: 'shared-media://trip-1/m-remote',
+          caption: 'Sunset over Alfama',
+          sortOrder: 0,
+          updatedBy: 'Ana',
+        }),
+      ],
+    });
+    assert.equal(state.media[0]?.uri, 'idb://media/trip-1/place-1/m-remote.jpg');
+    assert.equal(state.media[0]?.thumbUri, 'idb://media/trip-1/place-1/m-remote_thumb.jpg');
+    assert.equal(state.media[0]?.caption, 'Sunset over Alfama');
+
+    state = tripReducer(state, { type: 'REMOVE_REJECTED_MEDIA', id: 'm-remote' });
+    assert.equal(state.media.length, 0);
+  });
 });

@@ -148,6 +148,12 @@ export default function JoinSharedTripScreen() {
           ...(existingRecord?.ownerToken ? { ownerToken: existingRecord.ownerToken } : {}),
           lastRev: preview.rev,
           sharedAt: existingRecord?.sharedAt ?? new Date().toISOString(),
+          uploadedMediaIds: [
+            ...new Set([
+              ...(existingRecord?.uploadedMediaIds ?? []),
+              ...preview.media.map((item) => item.id),
+            ]),
+          ],
         },
       });
       tripDispatch({ type: 'SET_ACTIVE_TRIP', tripId: existingLocalTripId });
@@ -168,6 +174,12 @@ export default function JoinSharedTripScreen() {
     const finalPlaces = hasIdCollision
       ? preview.places.map((place) => ({ ...place, tripId: localTripId }))
       : preview.places;
+    const finalMedia = hasIdCollision
+      ? preview.media.map((item) => ({
+          ...item,
+          uri: item.uri.replace(preview.trip.id, localTripId),
+        }))
+      : preview.media;
 
     sharingDispatch({ type: 'SET_DISPLAY_NAME', displayName: trimmedName });
     sharingDispatch({
@@ -180,9 +192,15 @@ export default function JoinSharedTripScreen() {
         shareToken: capturedToken,
         lastRev: preview.rev,
         sharedAt: new Date().toISOString(),
+        uploadedMediaIds: finalMedia.map((item) => item.id),
       },
     });
-    tripDispatch({ type: 'IMPORT_SHARED_TRIP', trip: finalTrip, places: finalPlaces });
+    tripDispatch({
+      type: 'IMPORT_SHARED_TRIP',
+      trip: finalTrip,
+      places: finalPlaces,
+      media: finalMedia,
+    });
     handleGoHome();
   }
 

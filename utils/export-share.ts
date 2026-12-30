@@ -44,10 +44,21 @@ export interface ShareInstagramCarouselExportResult {
   delivery: 'native-share' | 'web-share' | 'web-download';
 }
 
-async function readSourceMediaBytes(sourceUri: string): Promise<Uint8Array> {
+async function readSourceMediaBytes(
+  sourceUri: string,
+  mediaId?: string,
+  resolveRemoteMediaBytes?: (mediaId: string) => Promise<Uint8Array | null>,
+): Promise<Uint8Array> {
   const uri = sourceUri.trim();
   if (!uri) {
     throw new Error('Empty media URI');
+  }
+  if (uri.startsWith('shared-media://') && mediaId && resolveRemoteMediaBytes) {
+    const remoteBytes = await resolveRemoteMediaBytes(mediaId);
+    if (!remoteBytes) {
+      throw new Error('Shared photo could not be downloaded for export');
+    }
+    return remoteBytes;
   }
   if (uri.startsWith('data:')) {
     return decodeDataUriBytes(uri);
@@ -193,11 +204,13 @@ export async function exportAndShareTripPackage({
   places,
   media,
   exportedAt = new Date().toISOString(),
+  resolveRemoteMediaBytes,
 }: {
   trip: Trip;
   places: readonly PlacePin[];
   media: readonly MediaItem[];
   exportedAt?: string;
+  resolveRemoteMediaBytes?: (mediaId: string) => Promise<Uint8Array | null>;
 }): Promise<ShareStructuredTripExportResult> {
   const plan = buildStructuredExportPlan({ trip, places, media, exportedAt });
   if (plan.files.length === 0) {
@@ -214,7 +227,11 @@ export async function exportAndShareTripPackage({
 
   for (const filePlan of plan.files) {
     try {
-      const bytes = await readSourceMediaBytes(filePlan.sourceUri);
+      const bytes = await readSourceMediaBytes(
+        filePlan.sourceUri,
+        filePlan.mediaId,
+        resolveRemoteMediaBytes,
+      );
       const createdDate = new Date(filePlan.createdAt);
       const modifiedAt = Number.isNaN(createdDate.getTime()) ? new Date(exportedAt) : createdDate;
       archiveEntries.push({
@@ -281,6 +298,7 @@ export async function exportAndShareCarouselGroups({
   scope = groups.length === 1 ? 'single' : 'all',
   layoutOverrides,
   exportedAt = new Date().toISOString(),
+  resolveRemoteMediaBytes,
 }: {
   trip: Trip;
   groups: readonly InstagramCarouselGroup[];
@@ -288,6 +306,7 @@ export async function exportAndShareCarouselGroups({
   scope?: 'all' | 'single';
   layoutOverrides?: Readonly<Record<string, CollageLayoutKind>>;
   exportedAt?: string;
+  resolveRemoteMediaBytes?: (mediaId: string) => Promise<Uint8Array | null>;
 }): Promise<ShareInstagramCarouselExportResult> {
   const plan = buildInstagramCarouselExportPlan({
     trip,
@@ -306,7 +325,11 @@ export async function exportAndShareCarouselGroups({
 
   for (const filePlan of plan.files) {
     try {
-      const bytes = await readSourceMediaBytes(filePlan.sourceUri);
+      const bytes = await readSourceMediaBytes(
+        filePlan.sourceUri,
+        filePlan.mediaId,
+        resolveRemoteMediaBytes,
+      );
       const createdDate = new Date(filePlan.createdAt);
       const modifiedAt = Number.isNaN(createdDate.getTime()) ? new Date(exportedAt) : createdDate;
       archiveEntries.push({

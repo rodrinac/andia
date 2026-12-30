@@ -133,6 +133,19 @@ export const mediaStorageAdapter: MediaStorageAdapter = {
   },
 };
 
+/** Stores raw bytes in IndexedDB under `relativePath` and returns the `idb://media/...` URI. */
+export async function saveBytesToManagedMedia(
+  bytes: Uint8Array,
+  relativePath: string,
+  mimeType: string,
+): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: mimeType || 'image/jpeg' });
+  await runTransaction('readwrite', (store) => store.put(blob, relativePath));
+  return buildIdbMediaUri(relativePath);
+}
+
 /** Avoids static SSR hydration mismatch while detecting missing IndexedDB in browsers. */
 export const supportsDurableMedia =
   typeof window === 'undefined' ? true : typeof indexedDB !== 'undefined';

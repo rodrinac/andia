@@ -1,10 +1,21 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image, type ImageContentFit, type ImageStyle } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { Latte } from '@/constants/theme';
 import { useResolvedMediaUri } from '@/hooks/use-resolved-media-uri';
+import { useSyncActions } from '@/store/sync-store';
+import type { MediaItem } from '@/types/trip';
+import { isSharedMediaUri } from '@/utils/media-storage';
 
 export type UnavailableMediaPlaceholderProps = {
   variant?: 'tile' | 'viewer';
@@ -104,6 +115,8 @@ export function UnavailableMediaPlaceholder({
 
 type ResolvedMediaImageProps = {
   uri: string;
+  mediaItem?: MediaItem;
+  tripId?: string;
   unavailable?: boolean;
   variant?: 'tile' | 'viewer';
   style?: StyleProp<ImageStyle>;
@@ -117,11 +130,14 @@ type ResolvedMediaImageProps = {
 
 /**
  * Renders an `expo-image` `<Image>` once a persisted media URI (native relative
- * `media/...` or web `idb://media/...`) resolves to a displayable URI, or shows
- * an unavailable placeholder if the file is missing or fails to load.
+ * `media/...`, web `idb://media/...`, or remote `shared-media://...`) resolves
+ * to a displayable URI. For remote shared photos, loads the cached thumbnail first
+ * in tiles and downloads the full-res original on demand in the viewer.
  */
 export function ResolvedMediaImage({
   uri,
+  mediaItem,
+  tripId,
   unavailable = false,
   variant = 'tile',
   style,
@@ -132,7 +148,66 @@ export function ResolvedMediaImage({
   onReadd,
   onUnavailable,
 }: ResolvedMediaImageProps) {
-  const resolved = useResolvedMediaUri(uri, unavailable);
+  const { resolveSharedMediaFile } = useSyncActions();
+  const isRemotePlaceholder = isSharedMediaUri(uri);
+  const cachedThumb =
+    mediaItem?.thumbUri && !isSharedMediaUri(mediaItem.thumbUri) ? mediaItem.thumbUri : null;
+  const effectiveSourceUri =
+    variant === 'tile' ? (cachedThumb ?? uri) : isRemotePlaceholder ? (cachedThumb ?? uri) : uri;
+  const shouldDownloadThumb = Boolean(
+    tripId && mediaItem && variant === 'tile' && isRemotePlaceholder && !cachedThumb,
+  );
+  const shouldDownloadOriginal = Boolean(
+    tripId && mediaItem && variant === 'viewer' && isRemotePlaceholder,
+  );
+  const [downloadFailedKey, setDownloadFailedKey] = useState<string | null>(null);
+  const mediaId = mediaItem?.id;
+  const mediaPlacePinId = mediaItem?.placePinId;
+  const mediaUri = mediaItem?.uri;
+  const mediaThumbUri = mediaItem?.thumbUri;
+  const downloadKey = `${tripId ?? ''}:${mediaId ?? ''}:${variant}`;
+
+  useEffect(() => {
+    if (unavailable || !tripId || !mediaId || !mediaPlacePinId) return;
+    if (!shouldDownloadThumb && !shouldDownloadOriginal) return;
+
+    let cancelled = false;
+    const targetVariant = shouldDownloadOriginal ? 'original' : 'thumb';
+    resolveSharedMediaFile(tripId, mediaId, targetVariant, {
+      placePinId: mediaPlacePinId,
+      uri: mediaUri,
+      thumbUri: mediaThumbUri,
+    }).then((storedUri) => {
+      if (!cancelled && !storedUri) {
+        setDownloadFailedKey(downloadKey);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    downloadKey,
+    mediaId,
+    mediaPlacePinId,
+    mediaThumbUri,
+    mediaUri,
+    resolveSharedMediaFile,
+    shouldDownloadOriginal,
+    shouldDownloadThumb,
+    tripId,
+    unavailable,
+  ]);
+
+  const waitingForRemote =
+    isSharedMediaUri(effectiveSourceUri) &&
+    downloadFailedKey !== downloadKey &&
+    (shouldDownloadThumb || shouldDownloadOriginal);
+
+  const resolved = useResolvedMediaUri(
+    effectiveSourceUri,
+    unavailable || isSharedMediaUri(effectiveSourceUri),
+  );
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const onUnavailableRef = useRef(onUnavailable);
 
@@ -141,14 +216,36 @@ export function ResolvedMediaImage({
   }, [onUnavailable]);
 
   useEffect(() => {
-    if (!unavailable && resolved.status === 'unavailable') {
+    if (
+      !unavailable &&
+      !waitingForRemote &&
+      !isRemotePlaceholder &&
+      resolved.status === 'unavailable'
+    ) {
       onUnavailableRef.current?.();
     }
-  }, [unavailable, resolved.status, uri]);
+  }, [unavailable, waitingForRemote, isRemotePlaceholder, resolved.status, uri]);
 
+  if (waitingForRemote) {
+    return (
+      <View
+        testID="media-loading-placeholder"
+        style={[
+          style as StyleProp<ViewStyle>,
+          styles.placeholder,
+          variant === 'viewer' ? styles.viewerLoading : styles.tileLoading,
+        ]}
+      >
+        <ActivityIndicator size={variant === 'viewer' ? 'large' : 'small'} color={Latte.mauve} />
+      </View>
+    );
+  }
+
+  const remoteFailedWithoutCache =
+    isSharedMediaUri(effectiveSourceUri) && downloadFailedKey === downloadKey;
   const imageFailed = failedUri !== null && failedUri === resolved.uri;
 
-  if (unavailable || resolved.status === 'unavailable' || imageFailed) {
+  if (unavailable || remoteFailedWithoutCache || resolved.status === 'unavailable' || imageFailed) {
     return (
       <UnavailableMediaPlaceholder
         variant={variant}
@@ -181,6 +278,21 @@ export function ResolvedMediaImage({
 const styles = StyleSheet.create({
   placeholder: {
     backgroundColor: Latte.mantle,
+  },
+  tileLoading: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerLoading: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Latte.text,
   },
   unavailableRoot: {
     flex: 1,

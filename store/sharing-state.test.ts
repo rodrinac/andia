@@ -175,4 +175,31 @@ describe('sharing-state', () => {
     assert.equal(loaded?.byLocalTripId['trip-1']?.pendingChanges, undefined);
     assert.equal(loaded?.byLocalTripId['trip-1']?.nextLocalSeq, undefined);
   });
+
+  it('tracks uploadedMediaIds and persists them cleanly', () => {
+    let state = sharingReducer(initialSharingState, {
+      type: 'SET_TRIP_SHARING',
+      record: makeOwnerRecord(),
+    });
+    state = sharingReducer(state, {
+      type: 'MARK_MEDIA_UPLOADED',
+      localTripId: 'trip-1',
+      mediaIds: ['m-1', 'm-2', 'm-1'],
+      mediaBytes: 4096,
+    });
+    assert.deepEqual(state.byLocalTripId['trip-1']?.uploadedMediaIds, ['m-1', 'm-2']);
+    assert.equal(state.byLocalTripId['trip-1']?.mediaBytes, 4096);
+
+    const reloaded = normalizeLoadedSharingState(JSON.parse(JSON.stringify(state)));
+    assert.deepEqual(reloaded?.byLocalTripId['trip-1']?.uploadedMediaIds, ['m-1', 'm-2']);
+
+    state = sharingReducer(state, {
+      type: 'REMOVE_UPLOADED_MEDIA_ID',
+      localTripId: 'trip-1',
+      mediaId: 'm-1',
+      mediaBytes: 2048,
+    });
+    assert.deepEqual(state.byLocalTripId['trip-1']?.uploadedMediaIds, ['m-2']);
+    assert.equal(state.byLocalTripId['trip-1']?.mediaBytes, 2048);
+  });
 });
